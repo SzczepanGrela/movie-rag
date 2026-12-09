@@ -7,7 +7,7 @@ Keyword search breaks the moment you don't know the exact words. MovieRAG embeds
 [![CI/CD](https://github.com/SzczepanGrela/movie-rag/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/SzczepanGrela/movie-rag/actions)
 [![Status](https://img.shields.io/website?down_color=red&down_message=down&label=movierag.grela.dev&up_color=brightgreen&up_message=up&url=https%3A%2F%2Fmovierag.grela.dev%2Fhealth)](https://stats.uptimerobot.com/XXQ6MTQxVH)
 
-🌐 **Live:** [movierag.grela.dev](https://movierag.grela.dev) &nbsp;·&nbsp; 📊 **Uptime:** [status page](https://stats.uptimerobot.com/XXQ6MTQxVH)
+The public demo is temporarily unavailable. The [search evaluation](backend/eval/README.md) includes measured examples and steps to reproduce them against a running instance.
 
 ---
 
@@ -128,7 +128,7 @@ bunx biome check . && bunx tsc --noEmit && bun run build
 
 ## Status
 
-Live and deployed: semantic search, scene-level search, the agentic Ask-AI endpoint, posters, and a full React frontend are all in production behind CI/CD auto-deploy from `main`. Remaining polish (a LICENSE, DB backups, a Lighthouse pass, a `v1.0.0` tag) is tracked in the roadmap.
+The application supports semantic search, scene-level search, the agentic Ask AI endpoint, posters and a React frontend. The public route is currently unavailable. Remaining work is tracked in the roadmap.
 
 ## License
 
