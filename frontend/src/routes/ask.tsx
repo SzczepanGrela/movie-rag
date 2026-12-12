@@ -8,6 +8,7 @@ import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useAskAvailability } from "@/lib/askAvailability";
 import {
   type CitedMovie,
   type ExplainToolCall,
@@ -23,6 +24,26 @@ const PROMPTS = [
 ];
 
 export function AskPage() {
+  const { data: available, isPending } = useAskAvailability();
+  if (!available) {
+    return (
+      <PageShell>
+        <h1 className="text-3xl font-bold">Ask AI</h1>
+        <p className="mt-3 text-muted-foreground" role="status">
+          {isPending
+            ? "Checking availability…"
+            : "Ask AI is currently unavailable."}
+        </p>
+        <Button asChild className="mt-6">
+          <Link to="/">Search films</Link>
+        </Button>
+      </PageShell>
+    );
+  }
+  return <AskForm />;
+}
+
+function AskForm() {
   const [draft, setDraft] = useState("");
   const [answer, setAnswer] = useState("");
   const [toolCalls, setToolCalls] = useState<

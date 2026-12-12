@@ -8,6 +8,8 @@ _ENV_FILE = Path(__file__).resolve().parents[2] / "infra" / ".env"
 class Settings(BaseSettings):
     database_url: str
     app_env: str = "dev"
+    release_revision: str = "development"
+    ask_ai_enabled: bool = False
     r2_public_base: str = "https://movierag-assets.grela.dev"
     groq_api_key: str | None = None
     groq_model: str = "llama-3.3-70b-versatile"
@@ -22,6 +24,10 @@ class Settings(BaseSettings):
     trusted_proxy_hops: int = 2
     search_candidate_pool: int = 400
     search_scene_weight: float = 0.9
+
+    @property
+    def production(self) -> bool:
+        return self.app_env.lower() in {"prod", "production"}
 
     model_config = SettingsConfigDict(
         env_file=_ENV_FILE,

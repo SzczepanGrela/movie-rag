@@ -7,6 +7,7 @@ from fastapi import Request
 from sentence_transformers import SentenceTransformer
 
 EMBEDDING_MODEL = "google/embeddinggemma-300m"
+EMBEDDING_REVISION = "57c266a740f537b4dc058e1b0cda161fd15afa75"
 EMBEDDING_DIM = 768
 
 EmbedKind = Literal["query", "document"]
@@ -23,7 +24,8 @@ def get_embedder(request: Request) -> Embedder:
 
 class GemmaEmbedder:
     def __init__(self, model_name: str = EMBEDDING_MODEL) -> None:
-        self._model = SentenceTransformer(model_name)
+        revision = EMBEDDING_REVISION if model_name == EMBEDDING_MODEL else None
+        self._model = SentenceTransformer(model_name, revision=revision)
 
     def embed(self, texts: list[str], *, kind: EmbedKind) -> list[list[float]]:
         prompt_name = "query" if kind == "query" else None

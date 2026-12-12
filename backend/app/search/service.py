@@ -1,6 +1,6 @@
 from time import perf_counter
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -26,6 +26,10 @@ async def search(
     t0 = perf_counter()
 
     [vec] = await embed_async(embedder, [query], kind="query")
+
+    # Match the index exploration budget to the candidate pool used for reranking.
+    exploration = max(1, min(settings.search_candidate_pool, 1000))
+    await session.execute(select(func.set_config("hnsw.ef_search", str(exploration), True)))
 
     distance = Chunk.embedding.cosine_distance(vec).label("dist")
     stmt = (
