@@ -7,6 +7,7 @@ import { SectionHeading } from "@/components/SectionHeading";
 import { StatusPill } from "@/components/StatusPill";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useAskAvailability } from "@/lib/askAvailability";
 import { cardHover } from "@/lib/ui";
 import { rootRoute } from "@/routes/__root";
 
@@ -80,6 +81,7 @@ const STACK: StackGroup[] = [
 ];
 
 export function AboutPage() {
+  const { data: askAvailable } = useAskAvailability();
   return (
     <PageShell mainClassName="py-16 sm:py-24">
       <section className="mb-16 space-y-6 text-center">
@@ -208,16 +210,17 @@ export function AboutPage() {
           Find your next film
         </h2>
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-          Search by vibe, or let the AI reason it out from a half-remembered
-          scene.
+          Search by plot, scene or atmosphere.
         </p>
         <div className="mt-5 flex justify-center gap-3">
           <Button asChild>
             <Link to="/">Search</Link>
           </Button>
-          <Button asChild variant="outline">
-            <Link to="/ask">Ask AI</Link>
-          </Button>
+          {askAvailable && (
+            <Button asChild variant="outline">
+              <Link to="/ask">Ask AI</Link>
+            </Button>
+          )}
         </div>
       </section>
     </PageShell>

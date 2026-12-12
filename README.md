@@ -103,11 +103,14 @@ cp infra/.env.template infra/.env   # then edit
 # the compose network is declared external; create it once
 docker network create movierag_network
 
-# start db + api (+ frontend) with the dev override
+# supply HF_TOKEN in the shell using a Hugging Face account with access to EmbeddingGemma
+# prepare the schema, then start the application with the dev override
 cd infra
+docker compose up -d --wait db
+docker compose run --rm --build api alembic upgrade head
 docker compose up -d --build
 
-curl localhost:8000/health   # → {"status":"ok","db":"ok"}
+curl localhost:8000/health
 ```
 
 Note: `/api/search` and `/api/explain` need a populated database (the offline ETL builds the vector index). `/api/explain` is skipped without a `GROQ_API_KEY`, and its Turnstile check is bypassed locally when no `TURNSTILE_SECRET` is set.

@@ -43,7 +43,7 @@ def get_turnstile_verifier() -> TurnstileVerifier:
     # no Cloudflare. With a secret (prod) a missing/invalid token is rejected.
     async def _verify(token: str | None, ip: str) -> bool:
         if settings.turnstile_secret is None:
-            return True
+            return not settings.production
         if not token:
             return False
         return await verify_turnstile(
