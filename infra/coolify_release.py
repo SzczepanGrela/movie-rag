@@ -201,7 +201,7 @@ def main():
     client = Coolify(os.environ["COOLIFY_URL"], os.environ["COOLIFY_TOKEN"])
     api = Application(os.environ["COOLIFY_API_UUID"], "movierag-api", "ghcr.io/szczepangrela/movie-rag", "8000", None)
     web = Application(os.environ["COOLIFY_FRONTEND_UUID"], "movierag-frontend",
-                      "ghcr.io/szczepangrela/movie-rag-frontend", "8080", base + ":8080")
+                      "ghcr.io/szczepangrela/movie-rag-frontend", "8080", base)
     release(client, [(api, args.api_digest.replace(":", "-")), (web, args.frontend_digest.replace(":", "-"))],
             base, args.revision)
     print(f"Production API and frontend report {args.revision}")
