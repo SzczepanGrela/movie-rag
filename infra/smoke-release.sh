@@ -73,6 +73,7 @@ def post(path, body):
 
 health = json.loads(get("/health"))
 assert health["status"] == "ok" and health["revision"] == os.environ["EXPECTED_REVISION"]
+assert json.loads(get("/release.json"))["revision"] == os.environ["EXPECTED_REVISION"]
 assert health["ask_ai_enabled"] is False
 asset = re.search(rb'<script[^>]+src="(/assets/[^"]+\.js)"', get("/"))
 assert asset is not None and get(asset[1].decode())

@@ -4,8 +4,9 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
 ARG VITE_TURNSTILE_SITE_KEY=""
+ARG RELEASE_REVISION=development
 ENV VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
-RUN bun run build
+RUN bun run build && printf '{"revision":"%s"}\n' "$RELEASE_REVISION" > dist/release.json
 
 FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 ARG RELEASE_REVISION=development

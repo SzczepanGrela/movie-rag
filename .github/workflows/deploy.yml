@@ -1,0 +1,104 @@
+name: Deploy MovieRAG
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+      api_digest:
+        required: true
+        type: string
+      frontend_digest:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full commit for the attested image pair
+        required: true
+        type: string
+      api_digest:
+        description: API sha256 digest
+        required: true
+        type: string
+      frontend_digest:
+        description: Frontend sha256 digest
+        required: true
+        type: string
+
+concurrency:
+  group: movierag-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify the release pair
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
+      packages: read
+    steps:
+      - name: Validate release identifiers
+        env:
+          REVISION: ${{ inputs.revision }}
+          API_DIGEST: ${{ inputs.api_digest }}
+          FRONTEND_DIGEST: ${{ inputs.frontend_digest }}
+        run: |
+          [[ $REVISION =~ ^[0-9a-f]{40}$ ]]
+          [[ $API_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ $FRONTEND_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
+      - name: Confirm provenance and image revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+          API_DIGEST: ${{ inputs.api_digest }}
+          FRONTEND_DIGEST: ${{ inputs.frontend_digest }}
+        run: |
+          for image in             "ghcr.io/szczepangrela/movie-rag@$API_DIGEST"             "ghcr.io/szczepangrela/movie-rag-frontend@$FRONTEND_DIGEST"; do
+            gh attestation verify "oci://$image" --repo "$GITHUB_REPOSITORY" --source-ref refs/heads/main
+            docker pull "$image"
+            actual=$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+            test "$actual" = "$REVISION"
+          done
+
+  production:
+    name: Production
+    needs: verify
+    environment:
+      name: production
+      url: https://movierag.grela.dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c
+        with:
+          oauth-client-id: ${{ secrets.TS_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci-vps
+      - name: Check revision freshness after approval
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+      - name: Promote the two digests through Coolify
+        env:
+          REVISION: ${{ inputs.revision }}
+          API_DIGEST: ${{ inputs.api_digest }}
+          FRONTEND_DIGEST: ${{ inputs.frontend_digest }}
+          PRODUCTION_URL: https://movierag.grela.dev
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_API_UUID: ${{ vars.COOLIFY_API_UUID }}
+          COOLIFY_FRONTEND_UUID: ${{ vars.COOLIFY_FRONTEND_UUID }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: >
+          python3 infra/coolify_release.py --revision "$REVISION"
+          --api-digest "$API_DIGEST" --frontend-digest "$FRONTEND_DIGEST"
