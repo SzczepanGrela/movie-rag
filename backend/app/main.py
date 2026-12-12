@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response, status
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -37,13 +37,28 @@ app.include_router(explain_router.router)
 class HealthResponse(BaseModel):
     status: str
     db: str
+    model: str
+    revision: str
+    ask_ai_enabled: bool
 
 
 @app.get("/health", response_model=HealthResponse)
-async def health() -> HealthResponse:
+async def health(response: Response) -> HealthResponse:
+    response.headers["Cache-Control"] = "no-store"
+    model_ready = getattr(app.state, "embedder", None) is not None
     try:
         async with engine.connect() as conn:
-            await conn.execute(text("SELECT 1"))
-        return HealthResponse(status="ok", db="ok")
+            await conn.execute(text("SELECT 1 FROM movies LIMIT 0"))
+        db_ready = True
     except (SQLAlchemyError, OSError):
-        return HealthResponse(status="degraded", db="down")
+        db_ready = False
+    ready = db_ready and model_ready
+    if not ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return HealthResponse(
+        status="ok" if ready else "degraded",
+        db="ok" if db_ready else "down",
+        model="ready" if model_ready else "unavailable",
+        revision=settings.release_revision,
+        ask_ai_enabled=ready and getattr(app.state, "provider", None) is not None,
+    )

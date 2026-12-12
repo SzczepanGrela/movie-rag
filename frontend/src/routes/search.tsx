@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type SearchResponse, searchMovies } from "@/lib/api";
+import { useAskAvailability } from "@/lib/askAvailability";
 import { cardHover } from "@/lib/ui";
 import { rootRoute } from "@/routes/__root";
 
@@ -25,6 +26,7 @@ const EXAMPLES = [
 export function SearchPage() {
   const [draft, setDraft] = useState("");
   const [submitted, setSubmitted] = useState("");
+  const { data: askAvailable } = useAskAvailability();
 
   const { data, isFetching, isError, error } = useQuery<SearchResponse, Error>({
     queryKey: ["search", submitted],
@@ -82,15 +84,17 @@ export function SearchPage() {
         </Button>
       </form>
 
-      <div className="mb-8 text-center">
-        <Link
-          to="/ask"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary transition-colors"
-        >
-          <Sparkles className="size-4" aria-hidden="true" />
-          Ask AI instead
-        </Link>
-      </div>
+      {askAvailable && (
+        <div className="mb-8 text-center">
+          <Link
+            to="/ask"
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary transition-colors"
+          >
+            <Sparkles className="size-4" aria-hidden="true" />
+            Ask AI instead
+          </Link>
+        </div>
+      )}
 
       {!submitted && (
         <div className="space-y-3">
