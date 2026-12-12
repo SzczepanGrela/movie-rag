@@ -33,6 +33,8 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - run: python3 -m unittest discover -s infra -p test_coolify_release.py
+        working-directory: .
 
   type-check:
     runs-on: ubuntu-latest
@@ -226,3 +228,19 @@ jobs:
       RESULTS: ${{ toJSON(needs.*.result) }}
     steps:
       - run: jq -e 'all(.[]; . == "success")' <<<"$RESULTS"
+
+  deploy:
+    name: Promote the verified pair
+    needs: [images, gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      revision: ${{ github.sha }}
+      api_digest: ${{ needs.images.outputs.api }}
+      frontend_digest: ${{ needs.images.outputs.frontend }}
+    secrets: inherit
