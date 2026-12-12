@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from coolify_release import Application, ReleaseError, UnknownMutation, main, release
+from coolify_release import Application, ReleaseError, UnknownMutation, main, release, request
 
 
 class Client:
@@ -28,6 +28,14 @@ class ReleaseTest(unittest.TestCase):
         self.api = Application("api", "movierag-api", "api-image", "8000", None)
         self.web = Application("web", "movierag-frontend", "web-image", "8080", None)
         self.pair = [(self.api, "new-api"), (self.web, "new-web")]
+
+    @patch("coolify_release.URLS.open")
+    def test_public_probe_uses_release_client_identity(self, open_url):
+        response = open_url.return_value.__enter__.return_value
+        response.read.return_value = b'{"status":"ok"}'
+        self.assertEqual(request("https://movierag.grela.dev/health"), {"status": "ok"})
+        (sent,), _ = open_url.call_args
+        self.assertEqual(sent.get_header("User-agent"), "MovieRAG-Release/1.0")
 
     @patch("coolify_release.release")
     def test_command_uses_canonical_frontend_domain_and_internal_port(self, promote):

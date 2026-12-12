@@ -33,7 +33,11 @@ URLS = build_opener(ProxyHandler({}), NoRedirect())
 
 
 def request(url, method="GET", token=None, body=None):
-    headers = {"Accept": "application/json", "Cache-Control": "no-cache"}
+    headers = {
+        "Accept": "application/json",
+        "Cache-Control": "no-cache",
+        "User-Agent": "MovieRAG-Release/1.0",
+    }
     if token:
         headers["Authorization"] = "Bearer " + token
     data = None
