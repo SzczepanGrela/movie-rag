@@ -3,6 +3,11 @@ name: CI/CD
 on:
   push:
     branches: [main]
+    paths-ignore:
+      # Pull requests still run the full CI for documentation and evaluation changes.
+      - README.md
+      - backend/eval/**
+      - .github/workflows/ci-cd.yml
   pull_request:
     branches: [main]
   workflow_dispatch:
