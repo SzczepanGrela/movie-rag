@@ -4,14 +4,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
 from app.explain import service
+from app.explain.budget import admit
 from app.explain.ip import client_ip
 from app.explain.provider import LLMProvider
-from app.explain.ratelimit import RateLimiter
+from app.explain.ratelimit import RateLimiter, seconds_until_reset
 from app.explain.turnstile import verify_turnstile
 from app.schemas.explain import ExplainRequest
 from app.search.embedder import Embedder, get_embedder
@@ -51,6 +53,8 @@ def get_turnstile_verifier() -> TurnstileVerifier:
             token,
             ip,
             verify_url=settings.turnstile_verify_url,
+            hostname=settings.turnstile_hostname if settings.production else None,
+            action="ask_ai" if settings.production else None,
         )
 
     return _verify
@@ -81,12 +85,29 @@ async def explain_endpoint(
     if not await verifier(body.turnstile_token, ip):
         raise HTTPException(status_code=403, detail="turnstile_failed")
 
-    result = rate_limiter.check(ip, now=time.time())
+    now = time.time()
+    result = rate_limiter.check(ip, now=now)
     if not result.allowed:
         headers = {"Retry-After": str(result.retry_after)}
         if result.reason == "per_ip":
             raise HTTPException(429, detail="rate_limited", headers=headers)
         raise HTTPException(503, detail="service_busy", headers=headers)
+
+    if settings.production:
+        if not body.turnstile_token:
+            raise HTTPException(403, detail="turnstile_failed")
+        try:
+            admission = await admit(
+                session, body.turnstile_token, now, settings.explain_global_daily_cap
+            )
+        except SQLAlchemyError as error:
+            raise HTTPException(503, detail="explain_unavailable") from error
+        if admission == "duplicate":
+            raise HTTPException(403, detail="turnstile_failed")
+        if admission == "spent":
+            raise HTTPException(
+                503, detail="service_busy", headers={"Retry-After": str(seconds_until_reset(now))}
+            )
 
     stream = service.explain_stream(session, embedder, provider, body.query)
     return StreamingResponse(

@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     explain_max_retries: int = 2
     turnstile_secret: str | None = None
     turnstile_verify_url: str = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+    turnstile_hostname: str = "movierag.grela.dev"
     explain_rate_per_ip: int = 10
     explain_rate_window_seconds: int = 3600
     explain_global_daily_cap: int = 300
