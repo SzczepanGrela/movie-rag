@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Validate the shipped pair on a disposable private network.
+set -euo pipefail
+
+api_image=${1:?API image required}
+web_image=${2:?Frontend image required}
+revision=${3:?Revision required}
+prefix="movierag-smoke-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-0}-$$"
+database_image=pgvector/pgvector@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+database_url=postgresql+asyncpg://movierag:smoke-test-only@db:5432/movierag
+
+cleanup() {
+  docker rm -f "$prefix-web" "$prefix-api" "$prefix-db" >/dev/null 2>&1 || true
+  docker network rm "$prefix" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+for image in "$api_image" "$web_image"; do
+  test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$revision"
+done
+
+docker network create --internal "$prefix" >/dev/null
+docker run -d --name "$prefix-db" --network "$prefix" --network-alias db   -e POSTGRES_USER=movierag -e POSTGRES_PASSWORD=smoke-test-only   -e POSTGRES_DB=movierag "$database_image" >/dev/null
+
+for attempt in {1..30}; do
+  if docker exec "$prefix-db" pg_isready -h 127.0.0.1 -U movierag -d movierag >/dev/null; then
+    break
+  fi
+  if [[ "$attempt" == 30 ]]; then
+    docker logs "$prefix-db" >&2
+    exit 1
+  fi
+  sleep 2
+done
+
+docker run --rm --network "$prefix" --cap-drop ALL   -e DATABASE_URL="$database_url" "$api_image" alembic upgrade head
+docker exec "$prefix-db" psql -Xw -v ON_ERROR_STOP=1 -U movierag -d movierag   -c "INSERT INTO movies (id, tmdb_id, title) VALUES (1, 123, 'Smoke Test Film');"
+
+docker run -d --name "$prefix-api" --network "$prefix" --network-alias api   --cap-drop ALL --init -e DATABASE_URL="$database_url" -e APP_ENV=production   -e ASK_AI_ENABLED=false "$api_image" >/dev/null
+docker run -d --name "$prefix-web" --network "$prefix" --network-alias frontend   --cap-drop ALL --init "$web_image" >/dev/null
+
+for attempt in {1..60}; do
+  if docker exec "$prefix-web" wget -q -O /dev/null http://127.0.0.1:8080/health; then
+    break
+  fi
+  if [[ "$attempt" == 60 ]]; then
+    docker logs "$prefix-api" >&2
+    docker logs "$prefix-web" >&2
+    exit 1
+  fi
+  sleep 2
+done
+
+docker exec -i -e EXPECTED_REVISION="$revision" "$prefix-api" python - <<'PY'
+import json
+import os
+import re
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+base = "http://frontend:8080"
+
+def get(path):
+    with urlopen(base + path, timeout=20) as response:
+        return response.read()
+
+def post(path, body):
+    request = Request(
+        base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+    )
+    with urlopen(request, timeout=20) as response:
+        return json.load(response)
+
+health = json.loads(get("/health"))
+assert health["status"] == "ok" and health["revision"] == os.environ["EXPECTED_REVISION"]
+assert health["ask_ai_enabled"] is False
+asset = re.search(rb'<script[^>]+src="(/assets/[^"]+\.js)"', get("/"))
+assert asset is not None and get(asset[1].decode())
+assert json.loads(get("/api/movies/1"))["title"] == "Smoke Test Film"
+assert post("/api/search", {"query": "a film", "limit": 1})["results"] == []
+try:
+    post("/api/explain", {"query": "a film"})
+except HTTPError as error:
+    assert error.code == 503 and json.load(error)["detail"] == "explain_unavailable"
+else:
+    raise AssertionError("Ask AI became available during the search-only release")
+print("Packaged assets, revision, film detail, semantic query and disabled Ask AI verified")
+PY

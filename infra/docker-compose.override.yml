@@ -6,6 +6,8 @@ services:
   api:
     build:
       context: ../backend
+      secrets:
+        - hf_token
     ports:
       - "127.0.0.1:8000:8000"
 
@@ -13,4 +15,8 @@ services:
     build:
       context: ../frontend
     ports:
-      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8080:8080"
+
+secrets:
+  hf_token:
+    environment: HF_TOKEN

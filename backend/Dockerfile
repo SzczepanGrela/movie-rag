@@ -1,6 +1,9 @@
-FROM python:3.12-slim
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
-COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.11@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 /uv /uvx /usr/local/bin/
+
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --create-home movierag
 
 WORKDIR /app
 
@@ -8,16 +11,26 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev
 
 ENV HF_HOME=/app/.cache/huggingface
-RUN --mount=type=secret,id=hf_token \
-    HF_TOKEN=$(cat /run/secrets/hf_token) \
-    .venv/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('google/embeddinggemma-300m')"
-
 COPY app/ ./app/
+RUN --mount=type=secret,id=hf_token,required=true \
+    HF_TOKEN=$(cat /run/secrets/hf_token) \
+    .venv/bin/python -c "from app.search.embedder import GemmaEmbedder; GemmaEmbedder()"
+
 COPY alembic.ini ./
 COPY migrations/ ./migrations/
 
-ENV PATH="/app/.venv/bin:$PATH"
+ARG RELEASE_REVISION=development
+LABEL org.opencontainers.image.revision=$RELEASE_REVISION
+ENV PATH="/app/.venv/bin:$PATH" \
+    RELEASE_REVISION=$RELEASE_REVISION \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    PYTHONDONTWRITEBYTECODE=1
+USER 10001:10001
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=10s --timeout=5s --start-period=45s --retries=6 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).close()"
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "30"]
