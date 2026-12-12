@@ -54,6 +54,7 @@ export function Turnstile({ ref }: Props) {
       if (widgetIdRef.current) return;
       widgetIdRef.current = window.turnstile.render(el, {
         sitekey: SITE_KEY,
+        action: "ask_ai",
         execution: "execute",
         appearance: "interaction-only",
         callback: (token) => {

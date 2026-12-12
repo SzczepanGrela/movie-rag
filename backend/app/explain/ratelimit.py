@@ -10,7 +10,7 @@ class RateLimitResult:
     retry_after: int = 0
 
 
-def _seconds_to_utc_midnight(now: float) -> int:
+def seconds_until_reset(now: float) -> int:
     dt = datetime.fromtimestamp(now, tz=UTC)
     nxt = (dt + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     return int((nxt - dt).total_seconds())
@@ -46,7 +46,7 @@ class RateLimiter:
             return RateLimitResult(False, "per_ip", max(retry, 1))
 
         if self._global_count >= self.global_daily_cap:
-            return RateLimitResult(False, "global", _seconds_to_utc_midnight(now))
+            return RateLimitResult(False, "global", seconds_until_reset(now))
 
         dq.append(now)
         self._global_count += 1

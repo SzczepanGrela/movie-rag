@@ -3,6 +3,7 @@ export {};
 declare global {
   interface TurnstileRenderOptions {
     sitekey: string;
+    action?: string;
     callback?: (token: string) => void;
     "error-callback"?: () => void;
     "expired-callback"?: () => void;

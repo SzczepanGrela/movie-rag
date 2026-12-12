@@ -1,6 +1,6 @@
 import { createRoute, Link } from "@tanstack/react-router";
 import { Clock, Sparkles } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { PageShell } from "@/components/PageShell";
 import { Poster } from "@/components/Poster";
 import { StatusPill } from "@/components/StatusPill";
@@ -53,8 +53,11 @@ function AskForm() {
   const [cited, setCited] = useState<CitedMovie[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const turnstileRef = useRef<TurnstileHandle | null>(null);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   async function runQuery(q: string) {
     const query = q.trim();
@@ -81,6 +84,8 @@ function AskForm() {
       return;
     }
 
+    if (ctrl.signal.aborted) return;
+    setStreaming(true);
     try {
       await explainStream(
         query,
@@ -106,7 +111,10 @@ function AskForm() {
         setError("Something went wrong.");
       }
     } finally {
-      if (abortRef.current === ctrl) setRunning(false);
+      if (abortRef.current === ctrl) {
+        setRunning(false);
+        setStreaming(false);
+      }
     }
   }
 
@@ -153,6 +161,16 @@ function AskForm() {
       </form>
 
       <Turnstile ref={turnstileRef} />
+
+      {streaming && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => abortRef.current?.abort()}
+        >
+          Stop generating
+        </Button>
+      )}
 
       {running && !answer && (
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-border bg-card/40 px-4 py-3 text-sm text-muted-foreground">

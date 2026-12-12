@@ -49,7 +49,7 @@ class LLMProvider(Protocol):
 
 class GroqProvider:
     def __init__(self, *, api_key: str, model: str, base_url: str) -> None:
-        self._client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+        self._client = AsyncOpenAI(api_key=api_key, base_url=base_url, timeout=30, max_retries=0)
         self._model = model
 
     async def run_turn(
@@ -90,6 +90,8 @@ class GroqProvider:
             raise ProviderRateLimited(str(exc)) from exc
         except openai.APIError as exc:
             raise ProviderError(str(exc)) from exc
+        finally:
+            await stream.close()
 
         if acc:
             calls = [

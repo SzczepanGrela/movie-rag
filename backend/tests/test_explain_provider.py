@@ -28,6 +28,10 @@ def _tc_fragment(index: int, id_: str | None, name: str | None, args: str | None
 class _FakeStream:
     def __init__(self, chunks: list[Any]) -> None:
         self._chunks = chunks
+        self.closed = False
+
+    async def close(self) -> None:
+        self.closed = True
 
     def __aiter__(self) -> AsyncIterator[Any]:
         return self._gen()
@@ -47,6 +51,7 @@ async def test_run_turn_assembles_content(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(provider._client.chat.completions, "create", fake_create)
     events = [ev async for ev in provider.run_turn([], [])]
     assert [e.text for e in events if isinstance(e, ContentDelta)] == ["Hel", "lo"]
+    assert stream.closed
 
 
 async def test_run_turn_assembles_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -99,6 +104,9 @@ async def test_run_turn_translates_streaming_rate_limit(monkeypatch: pytest.Monk
     response = httpx.Response(429, request=request)
 
     class _RaisingStream:
+        async def close(self) -> None:
+            pass
+
         def __aiter__(self) -> AsyncIterator[Any]:
             return self._gen()
 
