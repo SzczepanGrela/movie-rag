@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from coolify_release import Application, ReleaseError, UnknownMutation, release
+from coolify_release import Application, ReleaseError, UnknownMutation, main, release
 
 
 class Client:
@@ -28,6 +28,19 @@ class ReleaseTest(unittest.TestCase):
         self.api = Application("api", "movierag-api", "api-image", "8000", None)
         self.web = Application("web", "movierag-frontend", "web-image", "8080", None)
         self.pair = [(self.api, "new-api"), (self.web, "new-web")]
+
+    @patch("coolify_release.release")
+    def test_command_uses_canonical_frontend_domain_and_internal_port(self, promote):
+        domain = "https://movierag.grela.dev"
+        env = {"PRODUCTION_URL": domain, "COOLIFY_URL": "http://coolify.invalid:8000",
+               "COOLIFY_TOKEN": "test", "COOLIFY_API_UUID": "api", "COOLIFY_FRONTEND_UUID": "frontend"}
+        digest = "sha256:" + "a" * 64
+        argv = ["coolify_release.py", "--revision", "b" * 40, "--api-digest", digest, "--frontend-digest", digest]
+        with patch.dict("os.environ", env, clear=True), patch("sys.argv", argv), patch("builtins.print"):
+            main()
+        _, pair, _, _ = promote.call_args.args
+        self.assertIsNone(pair[0][0].domain)
+        self.assertEqual((pair[1][0].domain, pair[1][0].port), (domain, "8080"))
 
     @patch("coolify_release.verify_public")
     @patch("coolify_release.public_revision", return_value="previous")
