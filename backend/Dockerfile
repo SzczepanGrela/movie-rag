@@ -11,11 +11,12 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev
 
 ENV HF_HOME=/app/.cache/huggingface
-COPY app/ ./app/
+COPY app/search/embedder.py ./app/search/embedder.py
 RUN --mount=type=secret,id=hf_token,required=true \
     HF_TOKEN=$(cat /run/secrets/hf_token) \
     .venv/bin/python -c "from app.search.embedder import GemmaEmbedder; GemmaEmbedder()"
 
+COPY app/ ./app/
 COPY alembic.ini ./
 COPY migrations/ ./migrations/
 
