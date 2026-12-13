@@ -35,7 +35,7 @@ A query like *"children hide from raptors in a kitchen"* or *"a lonely robot fin
         → ranked films, each with the fragment that matched
 
 /api/explain  (agentic, SSE, Turnstile-gated)
-  query → Groq llama-3.3-70b → tool calls (search_movies, get_movie_detail,
+  query → Groq GPT-OSS 120B → tool calls (search_movies, get_movie_detail,
           get_movie_scenes, get_movie_quotes) → reasoned, cited answer streamed
 ```
 
@@ -63,7 +63,7 @@ The plot, the TMDB overview, and each individual scene are embedded into the ind
 
 ## Tech stack
 
-**Backend** — Python 3.12 · FastAPI · async SQLAlchemy + asyncpg · Postgres 16 + pgvector · EmbeddingGemma (`google/embeddinggemma-300m`, runs on CPU) · Groq `llama-3.3-70b` for the agentic endpoint (OpenAI-compatible client) · Pydantic · uv · ruff + mypy (strict).
+**Backend** — Python 3.12 · FastAPI · async SQLAlchemy + asyncpg · Postgres 16 + pgvector · EmbeddingGemma (`google/embeddinggemma-300m`, runs on CPU) · Groq `openai/gpt-oss-120b` for the agentic endpoint (OpenAI-compatible client) · Pydantic · uv · ruff + mypy (strict).
 
 **Frontend** — Vite 8 · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · TanStack Router + Query · Bun · Biome · Server-Sent Events for streaming answers.
 
@@ -87,7 +87,19 @@ Posters:      Browser ─→ Cloudflare R2 (movierag-assets.grela.dev)
 Ask AI:       api ─→ Groq API ─→ SSE stream ─→ Browser
 ```
 
-Migrations run on every deploy (`alembic upgrade head`) before the new api serves traffic. Detailed design specs and the implementation roadmap are kept in the author's local workspace; [`docs/roadmap.md`](docs/roadmap.md) tracks public milestone scope.
+Run migrations with the database owner before enabling features that need a new
+schema. The Coolify image promotion deploys the verified API and frontend pair.
+[`docs/roadmap.md`](docs/roadmap.md) tracks public milestone scope.
+
+For Ask AI, run `alembic upgrade head` from the exact candidate API image before
+enabling `ASK_AI_PROTECTED_ENABLED`. Keep the older `ASK_AI_ENABLED` flag false
+so restoring a search-only image also withdraws Ask AI. The additive migration grants `movierag_runtime`
+access to the admissions table and permission to update only the slot expiry
+column. Configure `GROQ_API_KEY` and `TURNSTILE_SECRET` in the API runtime and
+the corresponding public `TURNSTILE_SITE_KEY` for the frontend build. Validate
+the actual widget hostname and `ask_ai` action in a browser before enabling
+public traffic. If Ask AI needs to be withdrawn, disable the flag or restore
+the previous image pair and retain the additive table.
 
 ## Running locally
 
@@ -131,7 +143,9 @@ bunx biome check . && bunx tsc --noEmit && bun run build
 
 ## Status
 
-The application supports semantic search, scene-level search, the agentic Ask AI endpoint, posters and a React frontend. The public route is currently unavailable. Remaining work is tracked in the roadmap.
+Semantic search, movie information and posters are public at
+<https://movierag.grela.dev/>. Ask AI has a separate release and provider
+acceptance.
 
 ## License
 

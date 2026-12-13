@@ -1,10 +1,17 @@
+import asyncio
+import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, MutableMapping
+from hashlib import sha256
 from typing import Any
+from uuid import uuid4
 
+import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 
-from app.db import get_session
+from app.config import settings
+from app.db import AsyncSessionLocal, get_session
 from app.explain.provider import ContentDelta, TurnEvent
 from app.explain.ratelimit import RateLimiter
 from app.explain.router import get_provider, get_rate_limiter, get_turnstile_verifier
@@ -17,7 +24,7 @@ class _ScriptedProvider:
         self._script = script
         self._i = 0
 
-    async def run_turn(self, messages: Any, tools: Any) -> AsyncIterator[TurnEvent]:
+    async def run_turn(self, messages: Any, tools: Any) -> AsyncGenerator[TurnEvent, None]:
         turn = self._script[self._i]
         self._i += 1
         for ev in turn:
@@ -166,3 +173,71 @@ async def test_explain_200_happy_path_with_protection() -> None:
             assert "event: done" in resp.text
     finally:
         app.dependency_overrides.clear()
+
+
+async def test_disconnect_closes_provider_and_releases_admission(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = uuid4().hex
+    token_hash = sha256(token.encode()).digest()
+    disconnected = asyncio.Event()
+    provider_closed = asyncio.Event()
+    payload = json.dumps({"query": "test disconnect", "turnstile_token": token}).encode()
+    sent_request = False
+    status = 0
+
+    class Provider:
+        async def run_turn(self, messages: Any, tools: Any) -> AsyncGenerator[TurnEvent, None]:
+            try:
+                yield ContentDelta("first chunk")
+                await asyncio.Event().wait()
+            finally:
+                provider_closed.set()
+
+    async def receive() -> dict[str, Any]:
+        nonlocal sent_request
+        if not sent_request:
+            sent_request = True
+            return {"type": "http.request", "body": payload, "more_body": False}
+        await disconnected.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: MutableMapping[str, Any]) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+        elif b"first chunk" in message["body"]:
+            disconnected.set()
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/explain",
+        "query_string": b"",
+        "headers": [(b"content-type", b"application/json")],
+    }
+    monkeypatch.setattr(settings, "app_env", "production")
+    app.dependency_overrides[get_embedder] = FakeEmbedder
+    app.dependency_overrides[get_provider] = Provider
+    app.dependency_overrides[get_turnstile_verifier] = _ok_verifier
+    try:
+        await asyncio.wait_for(app(scope, receive, send), timeout=5)
+        assert status == 200 and provider_closed.is_set()
+        async with AsyncSessionLocal() as session:
+            assert (
+                await session.scalar(
+                    text(
+                        "SELECT active_until IS NULL FROM ask_ai_admissions WHERE token_hash = :key"
+                    ),
+                    {"key": token_hash},
+                )
+                is True
+            )
+    finally:
+        app.dependency_overrides.clear()
+        async with AsyncSessionLocal.begin() as session:
+            await session.execute(
+                text("DELETE FROM ask_ai_admissions WHERE token_hash = :key"), {"key": token_hash}
+            )
