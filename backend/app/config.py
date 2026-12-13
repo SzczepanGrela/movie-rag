@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     database_url: str
     app_env: str = "dev"
     release_revision: str = "development"
-    ask_ai_enabled: bool = False
+    ask_ai_protected_enabled: bool = False
     r2_public_base: str = "https://movierag-assets.grela.dev"
     groq_api_key: str | None = None
     groq_model: str = "openai/gpt-oss-120b"

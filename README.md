@@ -92,7 +92,8 @@ schema. The Coolify image promotion deploys the verified API and frontend pair.
 [`docs/roadmap.md`](docs/roadmap.md) tracks public milestone scope.
 
 For Ask AI, run `alembic upgrade head` from the exact candidate API image before
-enabling `ASK_AI_ENABLED`. The additive migration grants `movierag_runtime`
+enabling `ASK_AI_PROTECTED_ENABLED`. Keep the older `ASK_AI_ENABLED` flag false
+so restoring a search-only image also withdraws Ask AI. The additive migration grants `movierag_runtime`
 access to the admissions table and permission to update only the slot expiry
 column. Configure `GROQ_API_KEY` and `TURNSTILE_SECRET` in the API runtime and
 the corresponding public `TURNSTILE_SITE_KEY` for the frontend build. Validate
