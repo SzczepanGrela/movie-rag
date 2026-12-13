@@ -47,3 +47,25 @@ async def test_returns_false_on_network_error() -> None:
             client=client,
         )
     assert ok is False
+
+
+async def test_requires_matching_hostname_and_action() -> None:
+    for payload, expected in (
+        ({"success": True, "hostname": "movierag.grela.dev", "action": "ask_ai"}, True),
+        ({"success": True, "hostname": "movierag.grela.dev", "action": "other"}, False),
+        ({"success": True, "hostname": "another.example", "action": "ask_ai"}, False),
+        ({"success": False, "error-codes": ["timeout-or-duplicate"]}, False),
+    ):
+        async with _client(payload) as client:
+            assert (
+                await verify_turnstile(
+                    "secret",
+                    "token",
+                    "192.0.2.1",
+                    verify_url="https://verify.test/siteverify",
+                    hostname="movierag.grela.dev",
+                    action="ask_ai",
+                    client=client,
+                )
+                is expected
+            )

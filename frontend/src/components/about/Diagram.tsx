@@ -138,7 +138,7 @@ export function ServingDiagram() {
           <DiagramNode
             icon={Brain}
             kind="compute"
-            label="Groq llama-3.3-70b"
+            label="Groq GPT-OSS 120B"
             sub="tool-calling"
           />
           <Rail />

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +17,7 @@ from app.search.embedder import Embedder
 
 
 def test_groq_config_defaults() -> None:
-    assert settings.groq_model == "llama-3.3-70b-versatile"
+    assert settings.groq_model == "openai/gpt-oss-120b"
     assert settings.groq_base_url == "https://api.groq.com/openai/v1"
     assert settings.explain_max_iterations == 4
     # groq_api_key may be None (dev) or set from infra/.env; type must allow None
@@ -41,7 +41,7 @@ class _ScriptedProvider:
 
     async def run_turn(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TurnEvent]:
+    ) -> AsyncGenerator[TurnEvent, None]:
         turn = self._script[self._i]
         self._i += 1
         for ev in turn:
@@ -51,7 +51,7 @@ class _ScriptedProvider:
 class _RaisingProvider:
     async def run_turn(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TurnEvent]:
+    ) -> AsyncGenerator[TurnEvent, None]:
         raise ProviderRateLimited("429")
         yield  # pragma: no cover  (makes this an async generator)
 
@@ -121,6 +121,26 @@ async def test_explain_stream_max_iterations() -> None:
     assert '"code": "max_iterations"' in out
 
 
+async def test_closing_answer_closes_provider_stream() -> None:
+    closed = False
+
+    class Provider:
+        async def run_turn(
+            self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+        ) -> AsyncGenerator[TurnEvent, None]:
+            nonlocal closed
+            try:
+                yield ContentDelta("first chunk")
+                yield ContentDelta("second chunk")
+            finally:
+                closed = True
+
+    stream = service.explain_stream(cast(AsyncSession, None), cast(Embedder, None), Provider(), "x")
+    assert "first chunk" in await anext(stream)
+    await stream.aclose()
+    assert closed
+
+
 async def test_explain_stream_rate_limited() -> None:
     out = await _collect(
         service.explain_stream(
@@ -144,7 +164,7 @@ class _FlakyProvider:
 
     async def run_turn(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TurnEvent]:
+    ) -> AsyncGenerator[TurnEvent, None]:
         if self._remaining_fails > 0:
             self._remaining_fails -= 1
             raise ProviderError("tool_use_failed")
@@ -158,7 +178,7 @@ class _FlakyProvider:
 class _EmitThenFailProvider:
     async def run_turn(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TurnEvent]:
+    ) -> AsyncGenerator[TurnEvent, None]:
         yield ContentDelta("partial ")
         raise ProviderError("boom")
 

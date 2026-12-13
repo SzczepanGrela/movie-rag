@@ -1,5 +1,6 @@
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import aclosing
 from time import perf_counter
 from typing import Any
 
@@ -79,7 +80,7 @@ async def _run_turn_with_retry(
     messages: list[dict[str, Any]],
     *,
     max_retries: int,
-) -> AsyncIterator[TurnEvent]:
+) -> AsyncGenerator[TurnEvent, None]:
     # Groq intermittently rejects its own generated tool call with a transient
     # tool_use_failed (-> ProviderError); re-running the same turn usually succeeds.
     # Only retry when nothing was emitted yet, so streamed tokens are never duplicated.
@@ -87,9 +88,10 @@ async def _run_turn_with_retry(
     while True:
         emitted = False
         try:
-            async for ev in provider.run_turn(messages, tools_module.TOOL_SCHEMAS):
-                emitted = True
-                yield ev
+            async with aclosing(provider.run_turn(messages, tools_module.TOOL_SCHEMAS)) as events:
+                async for ev in events:
+                    emitted = True
+                    yield ev
             return
         except ProviderRateLimited:
             raise
@@ -108,7 +110,7 @@ async def explain_stream(
     dispatch: DispatchFn = tools_module.dispatch,
     max_iterations: int | None = None,
     max_retries: int | None = None,
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str, None]:
     limit = max_iterations or settings.explain_max_iterations
     retries = settings.explain_max_retries if max_retries is None else max_retries
     messages = _initial_messages(query)
@@ -119,12 +121,15 @@ async def explain_stream(
         for iteration in range(1, limit + 1):
             turn_tool_calls: list[ToolCall] = []
             content = ""
-            async for ev in _run_turn_with_retry(provider, messages, max_retries=retries):
-                if isinstance(ev, ContentDelta):
-                    content += ev.text
-                    yield sse_event("chunk", {"text": ev.text})
-                elif isinstance(ev, ToolCallsReady):
-                    turn_tool_calls = ev.tool_calls
+            async with aclosing(
+                _run_turn_with_retry(provider, messages, max_retries=retries)
+            ) as events:
+                async for ev in events:
+                    if isinstance(ev, ContentDelta):
+                        content += ev.text
+                        yield sse_event("chunk", {"text": ev.text})
+                    elif isinstance(ev, ToolCallsReady):
+                        turn_tool_calls = ev.tool_calls
 
             if not turn_tool_calls:
                 for movie in cited.values():

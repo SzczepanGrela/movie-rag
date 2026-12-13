@@ -1,6 +1,12 @@
 import { createRoute, Link } from "@tanstack/react-router";
 import { Clock, Sparkles } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { PageShell } from "@/components/PageShell";
 import { Poster } from "@/components/Poster";
 import { StatusPill } from "@/components/StatusPill";
@@ -22,6 +28,18 @@ const PROMPTS = [
   "A thief who enters people's dreams to steal secrets — what's the film?",
   "What's that film with a lighthouse keeper and his assistant going mad?",
 ];
+
+function renderAnswer(answer: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const match of answer.matchAll(/\*\*([^*\r\n]+)\*\*/g)) {
+    parts.push(answer.slice(cursor, match.index));
+    parts.push(<strong key={match.index}>{match[1]}</strong>);
+    cursor = match.index + match[0].length;
+  }
+  parts.push(answer.slice(cursor));
+  return parts;
+}
 
 export function AskPage() {
   const { data: available, isPending } = useAskAvailability();
@@ -53,8 +71,11 @@ function AskForm() {
   const [cited, setCited] = useState<CitedMovie[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const turnstileRef = useRef<TurnstileHandle | null>(null);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   async function runQuery(q: string) {
     const query = q.trim();
@@ -70,18 +91,19 @@ function AskForm() {
     setError(null);
     setRunning(true);
 
-    let token: string | null;
     try {
-      token = (await turnstileRef.current?.execute()) ?? null;
-    } catch {
-      if (abortRef.current === ctrl) {
-        setError("Verification failed. Please try again.");
-        setRunning(false);
+      let token: string | null;
+      try {
+        token = (await turnstileRef.current?.execute(ctrl.signal)) ?? null;
+      } catch {
+        if (!ctrl.signal.aborted && abortRef.current === ctrl) {
+          setError("Verification failed. Please try again.");
+        }
+        return;
       }
-      return;
-    }
 
-    try {
+      if (ctrl.signal.aborted) return;
+      setStreaming(true);
       await explainStream(
         query,
         {
@@ -106,7 +128,10 @@ function AskForm() {
         setError("Something went wrong.");
       }
     } finally {
-      if (abortRef.current === ctrl) setRunning(false);
+      if (abortRef.current === ctrl) {
+        setRunning(false);
+        setStreaming(false);
+      }
     }
   }
 
@@ -153,6 +178,16 @@ function AskForm() {
       </form>
 
       <Turnstile ref={turnstileRef} />
+
+      {running && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => abortRef.current?.abort()}
+        >
+          {streaming ? "Stop generating" : "Cancel"}
+        </Button>
+      )}
 
       {running && !answer && (
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-border bg-card/40 px-4 py-3 text-sm text-muted-foreground">
@@ -219,7 +254,7 @@ function AskForm() {
       {answer && (
         <Card className="mb-6">
           <CardContent className="whitespace-pre-wrap py-6 text-sm leading-relaxed text-foreground/90">
-            {answer}
+            {renderAnswer(answer)}
           </CardContent>
         </Card>
       )}
