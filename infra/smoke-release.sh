@@ -36,7 +36,7 @@ done
 docker run --rm --network "$prefix" --cap-drop ALL   -e DATABASE_URL="$database_url" "$api_image" alembic upgrade head
 docker exec "$prefix-db" psql -Xw -v ON_ERROR_STOP=1 -U movierag -d movierag   -c "INSERT INTO movies (id, tmdb_id, title) VALUES (1, 123, 'Smoke Test Film');"
 
-docker run -d --name "$prefix-api" --network "$prefix" --network-alias api   --cap-drop ALL --init -e DATABASE_URL="$database_url" -e APP_ENV=production   -e ASK_AI_ENABLED=false "$api_image" >/dev/null
+docker run -d --name "$prefix-api" --network "$prefix" --network-alias api   --cap-drop ALL --init -e DATABASE_URL="$database_url" -e APP_ENV=production   -e ASK_AI_PROTECTED_ENABLED=false "$api_image" >/dev/null
 docker run -d --name "$prefix-web" --network "$prefix" --network-alias frontend   --cap-drop ALL --init "$web_image" >/dev/null
 
 for attempt in {1..60}; do

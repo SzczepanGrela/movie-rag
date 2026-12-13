@@ -4,13 +4,31 @@ from typing import Any
 
 import pytest
 
+from app.config import Settings
 from app.explain.provider import (
     ContentDelta,
     GroqProvider,
     ProviderError,
     ProviderRateLimited,
     ToolCallsReady,
+    build_provider,
 )
+
+
+def test_legacy_activation_flag_cannot_enable_protected_release(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ASK_AI_ENABLED", "true")
+    settings = Settings(
+        database_url="postgresql://test",
+        app_env="production",
+        groq_api_key="fixture",
+        turnstile_secret="fixture",
+    )
+    monkeypatch.setattr("app.explain.provider.settings", settings)
+    assert build_provider() is None
+    settings.ask_ai_protected_enabled = True
+    assert isinstance(build_provider(), GroqProvider)
 
 
 def _chunk(content: str | None = None, tool_calls: list[Any] | None = None) -> Any:

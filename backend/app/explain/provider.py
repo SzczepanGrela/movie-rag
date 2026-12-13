@@ -146,7 +146,9 @@ class GroqProvider:
 def build_provider() -> LLMProvider | None:
     if not settings.groq_api_key:
         return None
-    if settings.production and not (settings.ask_ai_enabled and settings.turnstile_secret):
+    if settings.production and not (
+        settings.ask_ai_protected_enabled and settings.turnstile_secret
+    ):
         return None
     return GroqProvider(
         api_key=settings.groq_api_key,

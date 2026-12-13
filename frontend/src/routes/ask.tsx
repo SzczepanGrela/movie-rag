@@ -1,6 +1,12 @@
 import { createRoute, Link } from "@tanstack/react-router";
 import { Clock, Sparkles } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { PageShell } from "@/components/PageShell";
 import { Poster } from "@/components/Poster";
 import { StatusPill } from "@/components/StatusPill";
@@ -22,6 +28,18 @@ const PROMPTS = [
   "A thief who enters people's dreams to steal secrets — what's the film?",
   "What's that film with a lighthouse keeper and his assistant going mad?",
 ];
+
+function renderAnswer(answer: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const match of answer.matchAll(/\*\*([^*\r\n]+)\*\*/g)) {
+    parts.push(answer.slice(cursor, match.index));
+    parts.push(<strong key={match.index}>{match[1]}</strong>);
+    cursor = match.index + match[0].length;
+  }
+  parts.push(answer.slice(cursor));
+  return parts;
+}
 
 export function AskPage() {
   const { data: available, isPending } = useAskAvailability();
@@ -236,7 +254,7 @@ function AskForm() {
       {answer && (
         <Card className="mb-6">
           <CardContent className="whitespace-pre-wrap py-6 text-sm leading-relaxed text-foreground/90">
-            {answer}
+            {renderAnswer(answer)}
           </CardContent>
         </Card>
       )}
