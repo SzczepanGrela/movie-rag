@@ -73,20 +73,19 @@ function AskForm() {
     setError(null);
     setRunning(true);
 
-    let token: string | null;
     try {
-      token = (await turnstileRef.current?.execute()) ?? null;
-    } catch {
-      if (abortRef.current === ctrl) {
-        setError("Verification failed. Please try again.");
-        setRunning(false);
+      let token: string | null;
+      try {
+        token = (await turnstileRef.current?.execute(ctrl.signal)) ?? null;
+      } catch {
+        if (!ctrl.signal.aborted && abortRef.current === ctrl) {
+          setError("Verification failed. Please try again.");
+        }
+        return;
       }
-      return;
-    }
 
-    if (ctrl.signal.aborted) return;
-    setStreaming(true);
-    try {
+      if (ctrl.signal.aborted) return;
+      setStreaming(true);
       await explainStream(
         query,
         {
@@ -162,13 +161,13 @@ function AskForm() {
 
       <Turnstile ref={turnstileRef} />
 
-      {streaming && (
+      {running && (
         <Button
           type="button"
           variant="outline"
           onClick={() => abortRef.current?.abort()}
         >
-          Stop generating
+          {streaming ? "Stop generating" : "Cancel"}
         </Button>
       )}
 
