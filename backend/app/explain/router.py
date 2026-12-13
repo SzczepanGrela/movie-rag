@@ -1,19 +1,23 @@
+import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import aclosing
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from app.config import settings
-from app.db import get_session
+from app.db import AsyncSessionLocal, get_session
 from app.explain import service
-from app.explain.budget import admit
+from app.explain.budget import REQUEST_TIMEOUT_SECONDS, admit, complete
 from app.explain.ip import client_ip
 from app.explain.provider import LLMProvider
 from app.explain.ratelimit import RateLimiter, seconds_until_reset
+from app.explain.sse import sse_event
 from app.explain.turnstile import verify_turnstile
 from app.schemas.explain import ExplainRequest
 from app.search.embedder import Embedder, get_embedder
@@ -67,6 +71,29 @@ RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
 VerifierDep = Annotated[TurnstileVerifier, Depends(get_turnstile_verifier)]
 
 
+async def finish_admission(token: str) -> None:
+    # If the database is unavailable the admission frees itself on expiry.
+    try:
+        async with asyncio.timeout(3), AsyncSessionLocal() as session:
+            await complete(session, token)
+    except (SQLAlchemyError, TimeoutError, OSError):
+        return
+
+
+async def stream_answer(
+    session: AsyncSession, embedder: Embedder, provider: LLMProvider, query: str
+) -> AsyncIterator[str]:
+    try:
+        async with (
+            asyncio.timeout(REQUEST_TIMEOUT_SECONDS),
+            aclosing(service.explain_stream(session, embedder, provider, query)) as stream,
+        ):
+            async for event in stream:
+                yield event
+    except TimeoutError:
+        yield sse_event("error", {"code": "provider_timeout", "message": "The answer timed out."})
+
+
 @router.post("/explain")
 async def explain_endpoint(
     request: Request,
@@ -93,25 +120,32 @@ async def explain_endpoint(
             raise HTTPException(429, detail="rate_limited", headers=headers)
         raise HTTPException(503, detail="service_busy", headers=headers)
 
+    background = None
     if settings.production:
         if not body.turnstile_token:
             raise HTTPException(403, detail="turnstile_failed")
         try:
             admission = await admit(
-                session, body.turnstile_token, now, settings.explain_global_daily_cap
+                session,
+                body.turnstile_token,
+                now,
+                settings.explain_global_daily_cap,
+                settings.explain_max_concurrent,
             )
         except SQLAlchemyError as error:
             raise HTTPException(503, detail="explain_unavailable") from error
         if admission == "duplicate":
             raise HTTPException(403, detail="turnstile_failed")
-        if admission == "spent":
+        if admission != "allowed":
+            retry_after = seconds_until_reset(now) if admission == "spent" else 5
             raise HTTPException(
-                503, detail="service_busy", headers={"Retry-After": str(seconds_until_reset(now))}
+                503, detail="service_busy", headers={"Retry-After": str(retry_after)}
             )
+        background = BackgroundTask(finish_admission, body.turnstile_token)
 
-    stream = service.explain_stream(session, embedder, provider, body.query)
     return StreamingResponse(
-        stream,
+        stream_answer(session, embedder, provider, body.query),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        background=background,
     )

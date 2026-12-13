@@ -7,6 +7,8 @@ declare global {
     callback?: (token: string) => void;
     "error-callback"?: () => void;
     "expired-callback"?: () => void;
+    "timeout-callback"?: () => void;
+    retry?: "auto" | "never";
     size?: "normal" | "flexible" | "compact";
     appearance?: "always" | "execute" | "interaction-only";
     execution?: "render" | "execute";
@@ -17,7 +19,6 @@ declare global {
       container: string | HTMLElement,
       opts?: Partial<TurnstileRenderOptions>,
     ) => void;
-    reset: (widgetId?: string) => void;
     remove: (widgetId?: string) => void;
   }
   interface Window {

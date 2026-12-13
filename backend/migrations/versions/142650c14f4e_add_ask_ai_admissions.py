@@ -14,6 +14,7 @@ def upgrade() -> None:
         "ask_ai_admissions",
         sa.Column("token_hash", sa.LargeBinary, primary_key=True),
         sa.Column("utc_day", sa.Date, nullable=False),
+        sa.Column("active_until", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index("ix_ask_ai_admissions_utc_day", "ask_ai_admissions", ["utc_day"])
     op.execute(
@@ -22,6 +23,7 @@ def upgrade() -> None:
         BEGIN
           IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'movierag_runtime') THEN
             GRANT SELECT, INSERT, DELETE ON TABLE ask_ai_admissions TO movierag_runtime;
+            GRANT UPDATE (active_until) ON TABLE ask_ai_admissions TO movierag_runtime;
           END IF;
         END $$;
         """
