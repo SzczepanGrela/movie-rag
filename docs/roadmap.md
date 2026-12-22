@@ -436,10 +436,8 @@ If MAD proves insufficient — an OpenSubtitles VIP → Gemini → structured sc
 
 ---
 
-## Status
+## Status · 2026-12-22
 
-- **Current milestone:** M4 in progress
-- **Done:** M1, M1.5, M2 (A–G), M3 (chunking + EmbeddingGemma + pgvector HNSW), schema-C generation (Gemini Vertex → 6 tables, 4 706 / 4 719 movies; data backfilled to prod-DB on 2026-05-23), M4 minimal (`POST /api/search` shipped, prompt-aware embed re-run on 13 556 chunks).
-- **Open inside M4:** `GET /api/movies/:id`, `/api/quota` placeholder, per-IP rate limit.
-- **Open architectural pivots:** see updated M4 and M7 sections above (clean split: pure vector `/api/search` vs agentic `/api/explain`).
-- **Suggested next step:** `GET /api/movies/:id` — small focused slice, unblocks both M5 frontend and the `get_movie_detail` tool in M7.
+- **M1–M7:** The public demo serves semantic search by plot and remembered scene, movie details with posters, and streaming Ask AI with linked movie citations. `/health` confirms that the database and model are ready and that Ask AI is enabled. Production delivery now uses Coolify and immutable images from GHCR.
+- **M8:** Finish the first-run search experience, catalogue navigation, responsive layouts, error states, source attribution and operational acceptance. The initial portfolio update covers illustrated search examples, navigation back to results and links to cast profiles. The browser checks use production catalogue examples and controlled API failures.
+- **Still to verify:** Live Ask AI cancellation and degraded-provider behavior, mobile performance, end-to-end availability in the shared monitor, and documentation and source attribution. The original MAD and subtitle proposals remain after v1.
