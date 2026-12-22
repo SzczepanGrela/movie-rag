@@ -205,6 +205,30 @@ export function AboutPage() {
         </div>
       </section>
 
+      <section
+        className="mt-12 space-y-3 border-t pt-6"
+        aria-labelledby="data-sources"
+      >
+        <h2 id="data-sources" className="text-lg font-semibold">
+          Data sources
+        </h2>
+        <a
+          href="https://www.themoviedb.org/"
+          className="inline-block rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <img
+            src="/tmdb-attribution.png"
+            alt="The Movie Database (TMDB)"
+            width={84}
+            height={11}
+          />
+        </a>
+        <p className="text-sm text-muted-foreground">
+          This product uses the TMDB API but is not endorsed or certified by
+          TMDB.
+        </p>
+      </section>
+
       <section className="mt-16 rounded-2xl border border-border bg-card/40 px-6 py-10 text-center">
         <h2 className="text-xl font-semibold tracking-tight">
           Find your next film

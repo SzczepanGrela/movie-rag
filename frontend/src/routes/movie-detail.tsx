@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createRoute, useParams } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageShell } from "@/components/PageShell";
 import { Poster } from "@/components/Poster";
@@ -111,6 +112,32 @@ function DetailBody({ movie }: { movie: MovieDetail }) {
           </p>
         </Section>
       )}
+      {topCast.length > 0 && (
+        <Section label="Cast">
+          <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+            {topCast.map((c) => (
+              <li key={c.tmdb_url} className="border-t py-2 text-sm">
+                <a
+                  href={c.tmdb_url}
+                  aria-label={`${c.name} on TMDB`}
+                  className="inline-flex items-center gap-1 font-semibold underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  {c.name}
+                  <ArrowUpRight
+                    className="size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                </a>
+                {c.character && (
+                  <span className="mt-1 block text-muted-foreground">
+                    {c.character}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {hasSchemaC && movie.plot_summary && (
         <Section label="Plot summary">
           <p className="text-base text-foreground/85 leading-relaxed whitespace-pre-line">
@@ -147,23 +174,6 @@ function DetailBody({ movie }: { movie: MovieDetail }) {
           </ul>
         </Section>
       )}
-      {topCast.length > 0 && (
-        <Section label="Cast">
-          <ul className="space-y-1.5 text-sm">
-            {topCast.map((c) => (
-              <li key={c.tmdb_url} className="text-foreground/85">
-                <span className="font-medium">{c.name}</span>
-                {c.character && (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    as {c.character}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
       {directorAndWriters.length > 0 && (
         <Section label="Crew">
           <ul className="space-y-1.5 text-sm">
@@ -187,6 +197,7 @@ function Hero({ movie }: { movie: MovieDetail }) {
   return (
     <header className="flex flex-col gap-6 sm:flex-row">
       <Poster
+        key={movie.id}
         poster={movie.poster}
         size="full"
         alt={`${movie.title} poster`}
@@ -225,9 +236,6 @@ function Hero({ movie }: { movie: MovieDetail }) {
             "{movie.tagline}"
           </p>
         )}
-        <p className="font-mono text-[10px] text-muted-foreground/60">
-          #{movie.id}
-        </p>
       </div>
     </header>
   );

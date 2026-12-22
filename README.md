@@ -7,7 +7,7 @@ Keyword search breaks the moment you don't know the exact words. MovieRAG embeds
 [![CI/CD](https://github.com/SzczepanGrela/movie-rag/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/SzczepanGrela/movie-rag/actions)
 [![Status](https://img.shields.io/website?down_color=red&down_message=down&label=movierag.grela.dev&up_color=brightgreen&up_message=up&url=https%3A%2F%2Fmovierag.grela.dev%2Fhealth)](https://stats.uptimerobot.com/XXQ6MTQxVH)
 
-The public demo is temporarily unavailable. The [search evaluation](backend/eval/README.md) includes measured examples and steps to reproduce them against a running instance.
+[Try the public demo](https://movierag.grela.dev/). The [search evaluation](backend/eval/README.md) includes measured examples and steps to reproduce them against a running instance.
 
 ---
 
@@ -69,15 +69,19 @@ The plot, the TMDB overview, and each individual scene are embedded into the ind
 
 **Data & ML** — Gemini 2.5 Flash (offline schema-C generation) · EmbeddingGemma (embeddings) · Groq (serving-time reasoning).
 
-**Infrastructure** — Docker · Cloudflare (DNS, edge TLS, R2 object storage, Turnstile captcha on the AI endpoint) · Nginx Proxy Manager on a VPS · Tailscale OAuth + SSH for CI/CD deploys · GitHub Actions (lint, type-check, tests, build, push to GHCR, deploy) · UptimeRobot.
+**Infrastructure** — Docker · Coolify on a VPS · Cloudflare Tunnel, edge TLS, R2 object storage and Turnstile · GitHub Actions for checks and publishing immutable images to GHCR · UptimeRobot.
 
 **Data sources** — TMDB (metadata, cast, posters), IMDb non-commercial dumps (IDs, ratings), Wikipedia (plot sections), Gemini (structured content).
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. The
+[About page](https://movierag.grela.dev/about) carries the attribution and the
+[approved TMDB logo](https://www.themoviedb.org/about/logos-attribution).
 
 ## Architecture at a glance
 
 ```
 Browser ─→ Cloudflare (edge TLS, Turnstile)
-        ─→ Nginx Proxy Manager (VPS)
+        ─→ Cloudflare Tunnel → Traefik (VPS)
         ─→ frontend container (nginx: serves the React SPA,
         │     proxies /api + /health to the api over the docker network)
         ─→ api container (FastAPI; EmbeddingGemma in-process)
@@ -143,9 +147,9 @@ bunx biome check . && bunx tsc --noEmit && bun run build
 
 ## Status
 
-Semantic search, movie information and posters are public at
-<https://movierag.grela.dev/>. Ask AI has a separate release and provider
-acceptance.
+Semantic search, movie details and Ask AI are available in the
+[public demo](https://movierag.grela.dev/). Ask AI streams a cited answer after
+Turnstile verification and uses a separate request budget.
 
 ## License
 
