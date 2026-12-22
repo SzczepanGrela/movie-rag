@@ -2,7 +2,10 @@ FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6
 
 COPY --from=ghcr.io/astral-sh/uv:0.11@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 /uv /uvx /usr/local/bin/
 
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+# Fail the build if the Debian security update for login.defs is unavailable.
+RUN apt-get update && apt-get upgrade -y \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login.defs)" ge '1:4.17.5-0+deb13u1' \
+    && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home movierag
 
 WORKDIR /app
