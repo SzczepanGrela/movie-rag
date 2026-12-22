@@ -21,17 +21,29 @@ export type SearchResponse = {
   took_ms: number;
 };
 
+export class SearchRequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Search failed: ${status}`);
+    this.name = "SearchRequestError";
+    this.status = status;
+  }
+}
+
 export async function searchMovies(
   query: string,
   limit = 10,
+  signal?: AbortSignal,
 ): Promise<SearchResponse> {
   const res = await fetch("/api/search", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ query, limit }),
+    signal,
   });
   if (!res.ok) {
-    throw new Error(`Search failed: ${res.status} ${res.statusText}`);
+    throw new SearchRequestError(res.status);
   }
   return res.json();
 }

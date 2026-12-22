@@ -1,47 +1,84 @@
 import { useQuery } from "@tanstack/react-query";
-import { createRoute, Link } from "@tanstack/react-router";
-import { Search, Sparkles } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { createRoute, Link, useRouterState } from "@tanstack/react-router";
+import { ArrowUpRight, Search, Sparkles } from "lucide-react";
+import type { FormEvent } from "react";
 import { PageShell } from "@/components/PageShell";
 import { Poster } from "@/components/Poster";
-import { StatusPill } from "@/components/StatusPill";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type SearchResponse, searchMovies } from "@/lib/api";
+import {
+  SearchRequestError,
+  type SearchResponse,
+  searchMovies,
+} from "@/lib/api";
 import { useAskAvailability } from "@/lib/askAvailability";
-import { cardHover } from "@/lib/ui";
 import { rootRoute } from "@/routes/__root";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    movieQuery?: string;
+  }
+}
+
+const MAX_QUERY_LENGTH = 500;
+const POSTER_BASE = "https://movierag-assets.grela.dev/posters";
+
 const EXAMPLES = [
-  "a lonely robot finds friendship",
-  "slow-burn sci-fi about memory and loss",
-  "children hide from raptors in a kitchen",
-  "a music teacher throws a chair at his drummer",
-  "a heist that goes wrong",
-  "found-footage horror",
+  {
+    title: "Robot & Frank",
+    posterId: 84329,
+    query: "a lonely robot finds friendship",
+  },
+  {
+    title: "Jurassic Park",
+    posterId: 329,
+    query: "children hide from raptors in a kitchen",
+  },
+  {
+    title: "Whiplash",
+    posterId: 244786,
+    query: "a music teacher throws a chair at his drummer",
+  },
+  {
+    title: "Inception",
+    posterId: 27205,
+    query: "a thief enters people’s dreams to steal secrets",
+  },
 ];
 
 export function SearchPage() {
-  const [draft, setDraft] = useState("");
-  const [submitted, setSubmitted] = useState("");
+  const submitted = useRouterState({
+    select: (state) => state.location.state.movieQuery ?? "",
+  });
+  const navigate = searchRoute.useNavigate();
   const { data: askAvailable } = useAskAvailability();
 
-  const { data, isFetching, isError, error } = useQuery<SearchResponse, Error>({
+  const { data, isFetching, isError, error, refetch } = useQuery<
+    SearchResponse,
+    Error
+  >({
     queryKey: ["search", submitted],
-    queryFn: () => searchMovies(submitted),
+    queryFn: ({ signal }) => searchMovies(submitted, 10, signal),
     enabled: !!submitted,
+    retry: false,
   });
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setSubmitted(draft.trim());
+    const query = String(
+      new FormData(e.currentTarget).get("query") ?? "",
+    ).trim();
+    if (query === submitted && query) {
+      void refetch();
+    } else {
+      submitSearch(query);
+    }
   }
 
-  function runExample(q: string) {
-    setDraft(q);
-    setSubmitted(q);
+  function submitSearch(q: string) {
+    void navigate({ state: (previous) => ({ ...previous, movieQuery: q }) });
   }
 
   const showSkeleton = isFetching && !data;
@@ -49,35 +86,36 @@ export function SearchPage() {
   const noResults = data && !isFetching && data.results.length === 0;
 
   return (
-    <PageShell mainClassName="py-16 sm:py-24">
-      <header className="space-y-5 text-center mb-10">
-        <div className="flex justify-center">
-          <StatusPill dot>Semantic search · 4,719 films</StatusPill>
-        </div>
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
-          Find a film by its <span className="text-primary">vibe</span>.
+    <PageShell mainClassName="max-w-5xl py-10 sm:py-16">
+      <header className="mb-6 space-y-3">
+        <h1 className="max-w-2xl text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">
+          What’s that film?
         </h1>
-        <p className="text-base text-muted-foreground max-w-md mx-auto">
-          Describe a plot, a mood, a half-remembered scene — and find the movie.
+        <p className="max-w-xl text-base text-muted-foreground sm:text-lg">
+          Describe a scene, plot or mood you remember. MovieRAG will find films
+          that match and show the passages that led to them.
         </p>
       </header>
 
       <form
         onSubmit={handleSubmit}
-        className="flex gap-2 mb-10 rounded-2xl border border-border bg-card/80 p-2 shadow-[0_8px_32px_-12px_rgba(0,0,0,0.6)] backdrop-blur-sm focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/25 transition"
+        className="flex max-w-3xl gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-primary/60"
       >
         <Input
+          key={submitted}
           type="text"
+          name="query"
+          aria-label="Describe a film"
+          required
+          maxLength={MAX_QUERY_LENGTH}
           placeholder="a lonely robot finds friendship…"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          className="border-0 shadow-none focus-visible:ring-0 text-base bg-transparent placeholder:text-muted-foreground/60"
-          autoFocus
+          defaultValue={submitted}
+          className="min-w-0 border-0 bg-transparent text-base shadow-none placeholder:text-muted-foreground focus-visible:ring-0"
         />
         <Button
           type="submit"
-          disabled={!draft.trim() || isFetching}
-          className="gap-1.5 px-5 font-semibold"
+          disabled={isFetching}
+          className="gap-1.5 px-3 font-semibold sm:px-5"
         >
           <Search className="size-4" aria-hidden="true" />
           Search
@@ -85,39 +123,69 @@ export function SearchPage() {
       </form>
 
       {askAvailable && (
-        <div className="mb-8 text-center">
+        <div className="mt-3">
           <Link
             to="/ask"
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary transition-colors"
           >
             <Sparkles className="size-4" aria-hidden="true" />
-            Ask AI instead
+            Ask AI for help identifying a film
           </Link>
         </div>
       )}
 
       {!submitted && (
-        <div className="space-y-3">
-          <p className="text-center font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
-            Try one of these
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {EXAMPLES.map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => runExample(q)}
-                className={`rounded-full border border-border bg-card/60 px-3.5 py-1.5 text-sm text-muted-foreground hover:text-primary hover:border-primary/50 ${cardHover}`}
-              >
-                {q}
-              </button>
+        <section
+          className="mt-10 border-t pt-6"
+          aria-labelledby="examples-heading"
+        >
+          <h2 id="examples-heading" className="mb-4 text-xl font-semibold">
+            Try a search
+          </h2>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+            {EXAMPLES.map(({ title, posterId, query }) => (
+              <li key={posterId}>
+                <button
+                  type="button"
+                  onClick={() => submitSearch(query)}
+                  className="group flex h-full w-full flex-col rounded-lg border bg-card text-left hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Poster
+                    poster={{
+                      thumb_url: `${POSTER_BASE}/w154/${posterId}.jpg`,
+                      url: `${POSTER_BASE}/w500/${posterId}.jpg`,
+                      blurhash: null,
+                    }}
+                    size="thumb"
+                    alt=""
+                    className="w-full rounded-b-none"
+                    sizes="(min-width: 64rem) 236px, (min-width: 40rem) 22vw, 46vw"
+                  />
+                  <span className="block w-full p-3">
+                    <span className="flex items-start justify-between gap-1 text-sm font-semibold group-hover:text-primary">
+                      {title}
+                      <ArrowUpRight
+                        className="size-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="mt-1 block text-sm text-muted-foreground">
+                      {query}
+                    </span>
+                  </span>
+                </button>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </section>
       )}
 
       {showSkeleton && (
-        <div className="space-y-3">
+        <div
+          className="mt-8 space-y-3"
+          role="status"
+          aria-label="Searching films"
+        >
           {[0, 1, 2].map((i) => (
             <Card key={i} className="overflow-hidden">
               <CardHeader>
@@ -134,32 +202,45 @@ export function SearchPage() {
       )}
 
       {isError && (
-        <Card className="border-destructive/60 bg-destructive/10">
-          <CardContent className="py-6">
+        <Card className="mt-8 border-destructive/60 bg-destructive/10">
+          <CardContent className="space-y-3 py-6" role="alert">
             <p className="text-destructive font-medium text-sm">
-              {error?.message ?? "Unknown error"}
+              {error instanceof SearchRequestError && error.status === 429
+                ? "Too many searches. Wait a moment before trying again."
+                : "Search is unavailable. Try again in a moment."}
             </p>
+            <Button type="button" variant="outline" onClick={() => refetch()}>
+              Try again
+            </Button>
           </CardContent>
         </Card>
       )}
 
       {noResults && (
-        <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">
-            <p>No results for "{submitted}".</p>
+        <Card className="mt-8">
+          <CardContent
+            className="py-12 text-center text-muted-foreground"
+            role="status"
+          >
+            <p>
+              No results for “{submitted}”. Try describing a different scene or
+              detail.
+            </p>
           </CardContent>
         </Card>
       )}
 
       {hasResults && (
-        <div className="space-y-4">
-          <div className="flex items-baseline justify-between text-[11px] font-mono uppercase tracking-[0.12em] text-muted-foreground px-1">
+        <section className="mt-8 space-y-3" aria-label="Search results">
+          <p
+            className="text-sm font-medium text-muted-foreground"
+            role="status"
+          >
             <span>
               {data.results.length}{" "}
               {data.results.length === 1 ? "result" : "results"}
             </span>
-            <span>{data.took_ms} ms</span>
-          </div>
+          </p>
           {data.results.map((r) => {
             const matchPct = Math.round(r.score * 100);
             return (
@@ -167,19 +248,19 @@ export function SearchPage() {
                 key={r.movie_id}
                 to="/movies/$id"
                 params={{ id: String(r.movie_id) }}
-                className="block"
+                className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <Card className="group cursor-pointer transition-all border-border/80 hover:border-primary/50 hover:shadow-[0_10px_40px_-12px_rgba(245,213,71,0.25)] hover:-translate-y-0.5">
-                  <div className="flex gap-4 p-4">
+                <Card className="group cursor-pointer gap-0 border-border/80 py-0 hover:border-primary/50">
+                  <div className="flex gap-3 p-3 sm:gap-5 sm:p-4">
                     <Poster
                       poster={r.poster}
                       size="thumb"
-                      alt={`${r.title} poster`}
-                      className="w-16 shrink-0"
+                      alt=""
+                      className="w-20 shrink-0 self-start sm:w-28"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <h3 className="text-lg font-semibold leading-tight tracking-tight group-hover:text-primary transition-colors">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <h3 className="text-lg font-semibold leading-tight tracking-tight group-hover:text-primary sm:text-xl">
                           {r.title}
                         </h3>
                         <div className="flex items-baseline gap-2 shrink-0">
@@ -188,16 +269,16 @@ export function SearchPage() {
                               {r.year}
                             </span>
                           ) : null}
-                          <span className="rounded-full bg-primary text-primary-foreground px-2.5 py-0.5 text-[11px] font-bold tracking-tight">
-                            {matchPct}%
+                          <span className="text-xs font-medium text-primary">
+                            {matchPct}% similarity
                           </span>
                         </div>
                       </div>
-                      <p className="mt-2 line-clamp-3 text-sm text-foreground/80 leading-relaxed">
-                        {r.best_chunk.text}
+                      <p className="mt-2 text-xs font-medium text-muted-foreground">
+                        Matching passage
                       </p>
-                      <p className="mt-2 font-mono text-[10px] text-muted-foreground/70">
-                        #{r.movie_id}
+                      <p className="mt-1 line-clamp-3 text-sm text-foreground/85 leading-relaxed sm:line-clamp-4">
+                        {r.best_chunk.text}
                       </p>
                     </div>
                   </div>
@@ -205,7 +286,7 @@ export function SearchPage() {
               </Link>
             );
           })}
-        </div>
+        </section>
       )}
     </PageShell>
   );
