@@ -5,7 +5,7 @@
 Keyword search breaks the moment you don't know the exact words. MovieRAG embeds the *meaning* of 4,719 films — their plots, their atmosphere, and every individual scene — so you can search the way you actually remember movies.
 
 [![CI/CD](https://github.com/SzczepanGrela/movie-rag/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/SzczepanGrela/movie-rag/actions)
-[![Status](https://img.shields.io/website?down_color=red&down_message=down&label=movierag.grela.dev&up_color=brightgreen&up_message=up&url=https%3A%2F%2Fmovierag.grela.dev%2Fhealth)](https://stats.uptimerobot.com/XXQ6MTQxVH)
+[![MovieRAG uptime](https://incidents.betterstack.com/status-badges/v1/monitor/391ab.svg)](https://incidents.betterstack.com/?utm_source=status_badge)
 
 [Try the public demo](https://movierag.grela.dev/). The [search evaluation](backend/eval/README.md) includes measured examples and steps to reproduce them against a running instance.
 
@@ -42,7 +42,7 @@ A query like *"children hide from raptors in a kitchen"* or *"a lonely robot fin
 **Ingestion** — everything is precomputed offline:
 
 ```
-TMDB · IMDb · Wikipedia → raw metadata
+TMDB · Wikipedia → raw metadata and plot text
   ├─ Gemini 2.5 Flash → schema C: plot variants, 15–30 scene descriptions
   │                     (with mood + characters), themes, atmosphere, quotes
   ├─ EmbeddingGemma → embed plot + overview + every scene → pgvector
@@ -69,13 +69,20 @@ The plot, the TMDB overview, and each individual scene are embedded into the ind
 
 **Data & ML** — Gemini 2.5 Flash (offline schema-C generation) · EmbeddingGemma (embeddings) · Groq (serving-time reasoning).
 
-**Infrastructure** — Docker · Coolify on a VPS · Cloudflare Tunnel, edge TLS, R2 object storage and Turnstile · GitHub Actions for checks and publishing immutable images to GHCR · UptimeRobot.
+**Infrastructure** — Docker · Coolify on a VPS · Cloudflare Tunnel, edge TLS, R2 object storage and Turnstile · GitHub Actions for checks and publishing immutable images to GHCR · Better Stack.
 
-**Data sources** — TMDB (metadata, cast, posters), IMDb non-commercial dumps (IDs, ratings), Wikipedia (plot sections), Gemini (structured content).
+**Data sources** — TMDB supplies metadata, cast, ratings, posters and external
+title IDs, including links to IMDb. Wikipedia plot sections are converted to
+plain text and indexed in excerpts. The film page links to the source article and
+its [CC BY-SA 4.0 license](https://creativecommons.org/licenses/by-sa/4.0/).
+Gemini generates the structured plot and scene descriptions offline.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. The
 [About page](https://movierag.grela.dev/about) carries the attribution and the
 [approved TMDB logo](https://www.themoviedb.org/about/logos-attribution).
+Film details link to the underlying title and plot sources where available.
+The [privacy page](https://movierag.grela.dev/privacy) describes browser history,
+request diagnostics and the Ask AI providers.
 
 ## Architecture at a glance
 
@@ -153,7 +160,8 @@ Turnstile verification and uses a separate request budget.
 
 ## License
 
-To be decided — likely MIT for the code, with attribution requirements for the data sources (TMDB, IMDb, Wikipedia).
+A license for the project code is pending. Catalogue data and artwork remain
+subject to the terms of their respective sources.
 
 ---
 

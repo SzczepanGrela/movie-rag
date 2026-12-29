@@ -164,9 +164,9 @@ export function AboutPage() {
         <SectionHeading index="03">How it's built · ingestion</SectionHeading>
         <p className="mb-6 text-sm leading-relaxed text-foreground/80">
           Everything is precomputed offline. An LLM (Gemini) reads the raw
-          metadata from TMDB, IMDb and Wikipedia and structures it into six
-          tables — plot, scenes, themes, atmosphere, quotes and characters. The
-          plot, the overview and every individual scene are embedded with
+          metadata from TMDB and plot text from Wikipedia and structures it into
+          six tables — plot, scenes, themes, atmosphere, quotes and characters.
+          The plot, the overview and every individual scene are embedded with
           EmbeddingGemma into pgvector, so a film can be matched by its whole
           story or by a single remembered scene; the remaining tables feed the
           agent's retrieval tools. Posters go to Cloudflare R2 with BlurHash
@@ -226,6 +226,18 @@ export function AboutPage() {
         <p className="text-sm text-muted-foreground">
           This product uses the TMDB API but is not endorsed or certified by
           TMDB.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Film details link to the original Wikipedia articles when their plot
+          text is used. MovieRAG converts that text to plain text and shows
+          excerpts under{" "}
+          <a
+            href="https://creativecommons.org/licenses/by-sa/4.0/"
+            className="underline underline-offset-4 hover:text-primary"
+          >
+            CC BY-SA 4.0
+          </a>
+          .
         </p>
       </section>
 
