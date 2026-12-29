@@ -81,7 +81,10 @@ export async function explainStream(
         "The assistant is busy right now — try again later.",
       );
     } else {
-      handlers.onError("unavailable", "AI explain is not configured.");
+      handlers.onError(
+        "unavailable",
+        "Ask AI is unavailable right now. You can still search for films.",
+      );
     }
     return;
   }

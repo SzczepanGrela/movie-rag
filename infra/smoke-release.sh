@@ -77,6 +77,14 @@ assert json.loads(get("/release.json"))["revision"] == os.environ["EXPECTED_REVI
 assert health["ask_ai_enabled"] is False
 asset = re.search(rb'<script[^>]+src="(/assets/[^"]+\.js)"', get("/"))
 assert asset is not None and get(asset[1].decode())
+assert get("/privacy") == get("/")
+assert json.loads(get("/health?smoke_marker=private-test-value"))["status"] == "ok"
+try:
+    get("/missing-release-smoke-route")
+except HTTPError as error:
+    assert error.code == 404 and asset[1] in error.read()
+else:
+    raise AssertionError("An unknown frontend route did not return HTTP 404")
 assert json.loads(get("/api/movies/1"))["title"] == "Smoke Test Film"
 assert post("/api/search", {"query": "a film", "limit": 1})["results"] == []
 try:
@@ -85,5 +93,18 @@ except HTTPError as error:
     assert error.code == 503 and json.load(error)["detail"] == "explain_unavailable"
 else:
     raise AssertionError("Ask AI became available during the search-only release")
-print("Packaged assets, revision, film detail, semantic query and disabled Ask AI verified")
+print("Packaged assets, privacy route, HTTP 404, revision, film detail, semantic query and disabled Ask AI verified")
 PY
+
+docker logs "$prefix-web" | python3 -c '
+import json
+import sys
+
+records = [json.loads(line) for line in sys.stdin if line.startswith("{")]
+health = [entry for entry in records if entry.get("path") == "/health"]
+assert health and all(
+    set(entry) == {"request_id", "method", "path", "status", "request_time"} for entry in health
+), "Health access log had unexpected fields"
+assert all("private-test-value" not in str(entry) for entry in records)
+print("Access logs retain request diagnostics without query values")
+'

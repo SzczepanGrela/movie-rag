@@ -14,6 +14,7 @@ import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MAX_QUERY_LENGTH } from "@/lib/api";
 import { useAskAvailability } from "@/lib/askAvailability";
 import {
   type CitedMovie,
@@ -157,10 +158,13 @@ function AskForm() {
 
       <form
         onSubmit={handleSubmit}
-        className="mb-10 flex gap-2 rounded-2xl border border-border bg-card/80 p-2 shadow-[0_8px_32px_-12px_rgba(0,0,0,0.6)] backdrop-blur-sm focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/25 transition"
+        className="flex gap-2 rounded-2xl border border-border bg-card/80 p-2 shadow-[0_8px_32px_-12px_rgba(0,0,0,0.6)] backdrop-blur-sm focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/25 transition"
       >
         <Input
           type="text"
+          aria-label="Ask a film question"
+          aria-describedby="ask-data-note"
+          maxLength={MAX_QUERY_LENGTH}
           placeholder="What's that movie where…"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -176,6 +180,18 @@ function AskForm() {
           {running ? "Thinking…" : "Ask"}
         </Button>
       </form>
+      <p
+        className="mb-10 mt-2 text-sm text-muted-foreground"
+        id="ask-data-note"
+      >
+        Groq processes your question.{" "}
+        <Link
+          to="/privacy"
+          className="underline underline-offset-4 hover:text-primary"
+        >
+          Privacy details
+        </Link>
+      </p>
 
       <Turnstile ref={turnstileRef} />
 

@@ -1,3 +1,5 @@
+export const MAX_QUERY_LENGTH = 500;
+
 export type BestChunk = { text: string; score: number };
 
 export type PosterData = {

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createRoute, Link, useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight, Search, Sparkles } from "lucide-react";
-import type { FormEvent } from "react";
+import { type FormEvent, useEffect, useRef } from "react";
 import { PageShell } from "@/components/PageShell";
 import { Poster } from "@/components/Poster";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  MAX_QUERY_LENGTH,
   SearchRequestError,
   type SearchResponse,
   searchMovies,
@@ -22,7 +23,6 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const MAX_QUERY_LENGTH = 500;
 const POSTER_BASE = "https://movierag-assets.grela.dev/posters";
 
 const EXAMPLES = [
@@ -53,6 +53,7 @@ export function SearchPage() {
     select: (state) => state.location.state.movieQuery ?? "",
   });
   const navigate = searchRoute.useNavigate();
+  const searchInput = useRef<HTMLInputElement>(null);
   const { data: askAvailable } = useAskAvailability();
 
   const { data, isFetching, isError, error, refetch } = useQuery<
@@ -65,12 +66,18 @@ export function SearchPage() {
     retry: false,
   });
 
+  useEffect(() => {
+    if (searchInput.current) searchInput.current.value = submitted;
+  }, [submitted]);
+
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const query = String(
       new FormData(e.currentTarget).get("query") ?? "",
     ).trim();
-    if (query === submitted && query) {
+    if (!query || isFetching) return;
+    searchInput.current?.focus();
+    if (query === submitted) {
       void refetch();
     } else {
       submitSearch(query);
@@ -102,7 +109,7 @@ export function SearchPage() {
         className="flex max-w-3xl gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-primary/60"
       >
         <Input
-          key={submitted}
+          ref={searchInput}
           type="text"
           name="query"
           aria-label="Describe a film"
@@ -147,7 +154,10 @@ export function SearchPage() {
               <li key={posterId}>
                 <button
                   type="button"
-                  onClick={() => submitSearch(query)}
+                  onClick={() => {
+                    searchInput.current?.focus();
+                    submitSearch(query);
+                  }}
                   className="group flex h-full w-full flex-col rounded-lg border bg-card text-left hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <Poster
@@ -203,13 +213,20 @@ export function SearchPage() {
 
       {isError && (
         <Card className="mt-8 border-destructive/60 bg-destructive/10">
-          <CardContent className="space-y-3 py-6" role="alert">
-            <p className="text-destructive font-medium text-sm">
+          <CardContent className="space-y-3 py-6">
+            <p className="text-destructive font-medium text-sm" role="alert">
               {error instanceof SearchRequestError && error.status === 429
                 ? "Too many searches. Wait a moment before trying again."
                 : "Search is unavailable. Try again in a moment."}
             </p>
-            <Button type="button" variant="outline" onClick={() => refetch()}>
+            <Button
+              type="button"
+              variant="outline"
+              aria-disabled={isFetching}
+              onClick={() => {
+                if (!isFetching) void refetch();
+              }}
+            >
               Try again
             </Button>
           </CardContent>
@@ -219,7 +236,7 @@ export function SearchPage() {
       {noResults && (
         <Card className="mt-8">
           <CardContent
-            className="py-12 text-center text-muted-foreground"
+            className="break-words py-12 text-center text-muted-foreground"
             role="status"
           >
             <p>

@@ -1,5 +1,11 @@
 # movie-rag — Roadmap (iteration milestones)
 
+For current production status and acceptance, use the
+[portfolio roadmap](https://roadmap.grela.dev/projects/movie-rag/). The
+milestones below record the original implementation plan. Current recovery
+uses an accepted one-time encrypted catalogue snapshot. The public uptime
+monitor is Better Stack.
+
 Implementation plan broken into 8 milestones (with M1.5 as a half-step inserted to deliver a production walking skeleton early). **Each milestone is its own work session** under guided-learning collaboration (the author writes the code, Claude guides and explains new concepts before they appear in the codebase).
 
 Each milestone has:

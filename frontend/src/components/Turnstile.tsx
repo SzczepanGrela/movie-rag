@@ -1,6 +1,8 @@
 import { useImperativeHandle, useRef } from "react";
 
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+const SDK_URL =
+  "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const SDK_WAIT_MS = 8_000;
 const CHALLENGE_WAIT_MS = 120_000;
 
@@ -9,6 +11,17 @@ export type TurnstileHandle = {
 };
 
 type Props = { ref?: React.Ref<TurnstileHandle> };
+
+function loadSdk() {
+  if (window.turnstile || document.querySelector(`script[src="${SDK_URL}"]`))
+    return;
+
+  const script = document.createElement("script");
+  script.src = SDK_URL;
+  script.async = true;
+  script.addEventListener("error", () => script.remove(), { once: true });
+  document.head.append(script);
+}
 
 export function Turnstile({ ref }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -75,6 +88,7 @@ export function Turnstile({ ref }: Props) {
         };
 
         signal.addEventListener("abort", cancel, { once: true });
+        loadSdk();
         start();
       }),
   }));

@@ -2,11 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { createRoute, useParams } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { ErrorState } from "@/components/ErrorState";
 import { PageShell } from "@/components/PageShell";
 import { Poster } from "@/components/Poster";
 import { SectionHeading } from "@/components/SectionHeading";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type CrewMemberOut,
@@ -32,15 +31,27 @@ function MovieDetailPage() {
   >({
     queryKey: ["movie", movieId],
     queryFn: () => getMovie(movieId),
+    retry: (count, error) => !(error instanceof NotFoundError) && count < 1,
   });
+
+  if (isError && !data) {
+    return error instanceof NotFoundError ? (
+      <ErrorState
+        title="Movie not found"
+        message="This film is unavailable. Try searching by its title or a scene you remember."
+      />
+    ) : (
+      <ErrorState
+        title="Movie details unavailable"
+        message="We couldn’t load this film. You can try again or go back to search."
+        action={{ label: "Try again", onClick: () => void refetch() }}
+      />
+    );
+  }
 
   return (
     <PageShell>
       {isLoading && <DetailSkeleton />}
-      {isError && error instanceof NotFoundError && <NotFoundCard />}
-      {isError && !(error instanceof NotFoundError) && (
-        <ErrorCard message={error.message} onRetry={() => refetch()} />
-      )}
       {data && <DetailBody movie={data} />}
     </PageShell>
   );
@@ -62,35 +73,6 @@ function DetailSkeleton() {
         <Skeleton className="h-3 w-3/5" />
       </div>
     </div>
-  );
-}
-
-function NotFoundCard() {
-  return (
-    <Card>
-      <CardContent className="py-12 text-center text-muted-foreground">
-        <p className="font-medium">Movie not found.</p>
-      </CardContent>
-    </Card>
-  );
-}
-
-function ErrorCard({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry: () => void;
-}) {
-  return (
-    <Card className="border-destructive/60 bg-destructive/10">
-      <CardContent className="py-6 space-y-4">
-        <p className="text-destructive font-medium text-sm">{message}</p>
-        <Button onClick={onRetry} variant="outline" size="sm">
-          Retry
-        </Button>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -116,7 +98,10 @@ function DetailBody({ movie }: { movie: MovieDetail }) {
         <Section label="Cast">
           <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             {topCast.map((c) => (
-              <li key={c.tmdb_url} className="border-t py-2 text-sm">
+              <li
+                key={c.tmdb_url}
+                className="min-w-0 break-words border-t py-2 text-sm"
+              >
                 <a
                   href={c.tmdb_url}
                   aria-label={`${c.name} on TMDB`}
@@ -183,7 +168,50 @@ function DetailBody({ movie }: { movie: MovieDetail }) {
           </ul>
         </Section>
       )}
+      <FilmSources movie={movie} />
     </article>
+  );
+}
+
+function FilmSources({ movie }: { movie: MovieDetail }) {
+  const wikipedia = movie.sources.find(
+    (source) =>
+      source.source === "wikipedia" &&
+      source.source_url?.startsWith("https://en.wikipedia.org/wiki/"),
+  )?.source_url;
+  const imdb =
+    movie.imdb_id && /^tt\d+$/.test(movie.imdb_id)
+      ? `https://www.imdb.com/title/${movie.imdb_id}/`
+      : null;
+
+  return (
+    <Section label="Sources">
+      <ul className="space-y-2 text-sm text-muted-foreground [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4">
+        <li>
+          <a href={`https://www.themoviedb.org/movie/${movie.tmdb_id}`}>TMDB</a>
+          {" for film metadata, cast and artwork."}
+        </li>
+        {imdb && (
+          <li>
+            <a href={imdb}>IMDb</a>
+            {" for the title record."}
+          </li>
+        )}
+        {wikipedia && (
+          <li>
+            Plot text adapted from the <a href={wikipedia}>Wikipedia article</a>
+            {" under "}
+            <a href="https://creativecommons.org/licenses/by-sa/4.0/">
+              CC BY-SA 4.0
+            </a>
+            .
+          </li>
+        )}
+        {movie.schema_c_status === "done" && (
+          <li>Plot summaries and scene descriptions were generated with AI.</li>
+        )}
+      </ul>
+    </Section>
   );
 }
 
@@ -203,9 +231,9 @@ function Hero({ movie }: { movie: MovieDetail }) {
         alt={`${movie.title} poster`}
         className="w-40 shrink-0 self-center sm:w-48 sm:self-start"
       />
-      <div className="flex-1 space-y-3">
+      <div className="min-w-0 flex-1 space-y-3">
         <div className="flex items-start justify-between gap-4">
-          <h1 className="text-4xl font-bold tracking-tight leading-tight">
+          <h1 className="break-words text-4xl font-bold tracking-tight leading-tight">
             {movie.title}
           </h1>
           {movie.vote_average !== null && (
