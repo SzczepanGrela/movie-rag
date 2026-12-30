@@ -13,6 +13,13 @@ export function Footer() {
         >
           Privacy
         </Link>
+        <Link
+          to="/about"
+          hash="terms"
+          className="underline underline-offset-4 hover:text-primary"
+        >
+          Model terms
+        </Link>
         <a
           href={REPO_URL}
           target="_blank"

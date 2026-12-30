@@ -19,6 +19,7 @@ RUN --mount=type=secret,id=hf_token,required=true \
     HF_TOKEN=$(cat /run/secrets/hf_token) \
     .venv/bin/python -c "from app.search.embedder import GemmaEmbedder; GemmaEmbedder()"
 
+COPY notices/gemma/ ./notices/gemma/
 COPY app/ ./app/
 COPY alembic.ini ./
 COPY migrations/ ./migrations/

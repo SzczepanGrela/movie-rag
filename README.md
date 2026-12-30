@@ -1,8 +1,7 @@
 # movie-rag
 
-**Semantic movie search — find a film by its vibe, its plot, or a single scene you remember.**
-
-Keyword search breaks the moment you don't know the exact words. MovieRAG embeds the *meaning* of 4,719 films — their plots, their atmosphere, and every individual scene — so you can search the way you actually remember movies.
+Describe a scene, plot or mood to search a catalog of 4,719 films. For example, try
+*"children hide from raptors in a kitchen"* and check which scene matched.
 
 [![CI/CD](https://github.com/SzczepanGrela/movie-rag/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/SzczepanGrela/movie-rag/actions)
 [![MovieRAG uptime](https://incidents.betterstack.com/status-badges/v1/monitor/391ab.svg)](https://incidents.betterstack.com/?utm_source=status_badge)
@@ -13,33 +12,34 @@ Keyword search breaks the moment you don't know the exact words. MovieRAG embeds
 
 ## Two ways to search
 
-The app exposes two complementary modes — they share the same vector index but answer different needs.
-
-| | **Search** · `/api/search` | **Ask AI** · `/api/explain` |
+| | Search | Ask AI |
 |---|---|---|
-| **What it is** | pure vector similarity — instant, deterministic, no LLM | an agentic LLM that reasons over the data and cites its sources |
-| **Good for** | browsing films that match a **vibe**, a **plot**, or a single remembered **scene** | naming **one** film you can't quite place — fuzzy, multi-detail, "what's that movie where…?" |
-| **You get** | a ranked list with posters and relevance scores | a single reasoned answer, streamed token by token, with cited films |
-| **Cost / speed** | free, instant (~0.4 s) | rate-limited, ~10–15 s (a few reasoning steps) |
+| Input | A mood, plot or scene | A question with clues about a film |
+| Method | Vector similarity with weights for different kinds of text | A language model calls catalog tools |
+| Result | Ranked films and matching excerpts | A streamed answer with movie citations |
+| External requests at query time | Inference and retrieval run locally | Turnstile verification and Groq in the public demo |
 
-A query like *"children hide from raptors in a kitchen"* or *"a lonely robot finds friendship"* is a job for **Search**. A tip-of-the-tongue question like *"what's the film where a man relives the same day over and over?"* — where the right answer might not be the closest vector — is where **Ask AI** earns its latency.
+The [evaluation](backend/eval/README.md) records search latency and missed
+matches. Ask AI has a separate request budget and depends on provider availability.
 
 ## How it works
 
-**Serving** — two endpoints, two jobs:
+The two search modes share a catalog. `GET /api/movies/{movie_id}` returns film
+details. `GET /health` reports database and model readiness, the release revision
+and Ask AI availability.
 
 ```
-/api/search  (instant, no LLM)
+POST /api/search
   query → EmbeddingGemma (CPU) → pgvector cosine search over 118,730 vectors
         → per-kind weighting (plot · overview · scene) + best-chunk-per-movie
         → ranked films, each with the fragment that matched
 
-/api/explain  (agentic, SSE, Turnstile-gated)
+POST /api/explain  (SSE, Turnstile in production)
   query → Groq GPT-OSS 120B → tool calls (search_movies, get_movie_detail,
           get_movie_scenes, get_movie_quotes) → reasoned, cited answer streamed
 ```
 
-**Ingestion** — everything is precomputed offline:
+The offline import builds the catalog and index.
 
 ```
 TMDB · Wikipedia → raw metadata and plot text
@@ -47,7 +47,7 @@ TMDB · Wikipedia → raw metadata and plot text
   │                     (with mood + characters), themes, atmosphere, quotes
   ├─ EmbeddingGemma → embed plot + overview + every scene → pgvector
   │                   (768-dim, HNSW index, cosine)
-  └─ posters → Cloudflare R2 (+ BlurHash placeholders for zero layout shift)
+  └─ posters → Cloudflare R2 (+ BlurHash placeholders)
 ```
 
 The plot, the TMDB overview, and each individual scene are embedded into the index — so a film can be matched by its whole story *or* by one specific moment. The remaining structured tables (quotes, characters, themes) feed the agent's retrieval tools rather than the vector search.
@@ -59,7 +59,6 @@ The plot, the TMDB overview, and each individual scene are embedded into the ind
 | Films | 4,719 |
 | Vectors in the index | 118,730 (plot · overview · scene) |
 | Embedding dimension | 768 (EmbeddingGemma) |
-| Public endpoints | 2 (`/api/search`, `/api/explain`) |
 
 ## Tech stack
 
@@ -118,42 +117,81 @@ The [isolated load and failure checks](backend/eval/README.md#isolated-load-and-
 exercise the released images with a temporary catalogue and local provider
 fixtures. Run them with Docker Compose and Python 3 without setting up the ETL.
 
-Prerequisites: Docker + Docker Compose, [`uv`](https://docs.astral.sh/uv/) (Python), and [Bun](https://bun.sh/) (frontend).
+To build the app from source, install Docker with Compose v2 and request
+[EmbeddingGemma access](https://huggingface.co/google/embeddinggemma-300m)
+with your own Hugging Face account. In Bash, run the following from the
+directory where you keep projects.
 
 ```bash
 git clone https://github.com/SzczepanGrela/movie-rag.git
 cd movie-rag
-
-# local dev secrets — set POSTGRES_PASSWORD to anything for local use
-cp infra/.env.template infra/.env   # then edit
-
-# the compose network is declared external; create it once
-docker network create movierag_network
-
-# supply HF_TOKEN in the shell using a Hugging Face account with access to EmbeddingGemma
-# prepare the schema, then start the application with the dev override
-cd infra
-docker compose up -d --wait db
-docker compose run --rm --build api alembic upgrade head
-docker compose up -d --build
-
-curl localhost:8000/health
+cp infra/.env.template infra/.env
 ```
 
-Note: `/api/search` and `/api/explain` need a populated database (the offline ETL builds the vector index). `/api/explain` is skipped without a `GROQ_API_KEY`, and its Turnstile check is bypassed locally when no `TURNSTILE_SECRET` is set.
-
-Checks (run in `backend/` and `etl/` for Python, `frontend/` for the web app):
+Choose a local URL-safe password and replace both occurrences of `changeme` in
+`infra/.env`. Compose builds the API connection string using `POSTGRES_PASSWORD`.
+Host-side tools read `DATABASE_URL`. Keep `APP_ENV=dev` and leave provider keys
+blank for the first run.
 
 ```bash
-# backend / etl
-uv sync
-uv run ruff check . && uv run ruff format --check .
-uv run mypy
-uv run pytest
+docker network inspect movierag_network >/dev/null 2>&1 || docker network create movierag_network
+cd infra
+docker compose up -d --wait db
+(
+  set -e
+  read -rsp 'Hugging Face read token: ' HF_TOKEN
+  echo
+  export HF_TOKEN
+  docker compose build api frontend
+)
+docker compose run --rm api alembic upgrade head
+docker compose up -d --wait
+curl -fsS http://127.0.0.1:8080/health
+```
 
-# frontend
-bun install
-bunx biome check . && bunx tsc --noEmit && bun run build
+Open [the local app](http://127.0.0.1:8080/). The development override publishes
+the web app, API (8000) and database (5432) on loopback. Run `docker compose down`
+from `infra/` to stop them while keeping the database volume.
+
+A fresh database has no films. Use the isolated checks above for a small test
+catalog. For a separate import, install [uv](https://docs.astral.sh/uv/), run
+`uv sync --frozen` in `etl/` and inspect the numbered scripts in [etl/](etl/)
+with `uv run python <script> --help` before running them. Steps 01–05 include
+metadata, credits, plot text, overviews and embeddings. Steps 06–08 cover
+structured generation, posters and scene embeddings. Use your own API credentials,
+review data permissions and check provider charges before importing. No production
+dump or provider credentials are included.
+
+Ask AI is disabled without a Groq key. The public deployment additionally
+requires the protected feature flag and a Turnstile secret. Use the isolated
+provider fixtures for local tests without paid API calls.
+
+## Repository checks
+
+Pull requests to `main` must pass the **Quality gate**. CI checks the candidate
+history with Gitleaks and rejects tracked files that conflict with repository
+ignore rules. It also checks the project owner's GitHub noreply identity, runs
+the test suites and verifies both images together before publishing from
+`main`. Production deployment requires a separate environment review.
+
+Run these from the repository root with uv, [Bun](https://bun.sh/) and a
+disposable local database configured for the tests.
+
+```bash
+bash infra/check-repository.sh
+for component in backend etl; do
+  (
+    set -e
+    cd "$component"
+    uv sync --frozen
+    uv run ruff check .
+    uv run ruff format --check .
+    uv run mypy
+    uv run pytest
+  ) || break
+done
+python3 -m unittest discover -s infra -p test_coolify_release.py
+(cd frontend && bun install --frozen-lockfile && bun run check && bun run build)
 ```
 
 ## Status
@@ -162,10 +200,21 @@ Semantic search, movie details and Ask AI are available in the
 [public demo](https://movierag.grela.dev/). Ask AI streams a cited answer after
 Turnstile verification and uses a separate request budget.
 
-## License
+## Code, model and data rights
 
-A license for the project code is pending. Catalogue data and artwork remain
-subject to the terms of their respective sources.
+A license for the original MovieRAG code is pending. The following materials
+have their own terms.
+
+- The API image includes EmbeddingGemma. Use and redistribution must follow
+  the [Gemma Terms of Use](https://gemma.ai/resources/terms/), including
+  section 3.2 and the [Prohibited Use Policy](https://gemma.ai/resources/prohibited-use/).
+  Keep the [model notices](backend/notices/gemma/) with the weights.
+- The frontend build generates library, style and font notices in
+  `dist/notices/` and includes the [shadcn/ui license](frontend/public/notices/shadcn.txt).
+  The About page links to these files.
+- TMDB metadata and artwork are subject to [TMDB's terms](https://www.themoviedb.org/api-terms-of-use).
+  Wikipedia excerpts retain the attribution and share-alike requirements
+  described under [data sources](#tech-stack).
 
 ---
 

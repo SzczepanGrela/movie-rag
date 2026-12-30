@@ -108,7 +108,7 @@ export function ServingDiagram() {
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <BranchLabel>/api/search · vector</BranchLabel>
-          <DiagramNode kind="compute" label="/api/search" sub="instant" />
+          <DiagramNode kind="compute" label="/api/search" sub="similarity" />
           <Rail />
           <DiagramNode
             icon={Cpu}

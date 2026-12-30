@@ -54,6 +54,7 @@ done
 docker exec -i -e EXPECTED_REVISION="$revision" "$prefix-api" python - <<'PY'
 import json
 import os
+from pathlib import Path
 import re
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -78,6 +79,14 @@ assert health["ask_ai_enabled"] is False
 asset = re.search(rb'<script[^>]+src="(/assets/[^"]+\.js)"', get("/"))
 assert asset is not None and get(asset[1].decode())
 assert get("/privacy") == get("/")
+assert get("/about") == get("/")
+assert b"## react - " in get("/notices/dependencies.txt")
+assert b"SIL Open Font License" in get("/notices/styles.txt")
+assert b"Copyright (c) 2023 shadcn" in get("/notices/shadcn.txt")
+notices = Path("/app/notices/gemma")
+assert "gemma.ai/resources/terms" in (notices / "Notice").read_text()
+assert "EmbeddingGemma" in (notices / "terms.txt").read_text()
+assert "Gemma Prohibited Use Policy" in (notices / "prohibited-use.txt").read_text()
 assert json.loads(get("/health?smoke_marker=private-test-value"))["status"] == "ok"
 try:
     get("/missing-release-smoke-route")
