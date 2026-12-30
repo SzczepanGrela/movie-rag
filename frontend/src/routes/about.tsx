@@ -18,7 +18,7 @@ const METRICS = [
   { value: "4,719", label: "films" },
   { value: "118,730", label: "vectors" },
   { value: "768", label: "dim" },
-  { value: "2", label: "endpoints" },
+  { value: "2", label: "search modes" },
 ];
 
 const STACK: StackGroup[] = [
@@ -67,10 +67,9 @@ const STACK: StackGroup[] = [
         label: "Cloudflare Turnstile",
         href: "https://www.cloudflare.com/products/turnstile/",
       },
-      {
-        label: "Nginx Proxy Manager",
-        href: "https://nginxproxymanager.com/",
-      },
+      { label: "Coolify", href: "https://coolify.io/" },
+      { label: "Traefik", href: "https://traefik.io/" },
+      { label: "Nginx", href: "https://nginx.org/" },
       { label: "Tailscale", href: "https://tailscale.com/" },
       {
         label: "GitHub Actions",
@@ -147,15 +146,13 @@ export function AboutPage() {
       <section className="mb-16">
         <SectionHeading index="02">How it works · serving</SectionHeading>
         <p className="mb-6 text-sm leading-relaxed text-foreground/80">
-          Two endpoints with different jobs.{" "}
-          <code className="font-mono text-primary">/api/search</code> is pure
-          vector similarity: instant, deterministic, no LLM — reach for it to
-          browse films that match a vibe, a plot, or a single scene.{" "}
-          <code className="font-mono text-primary">/api/explain</code> is
-          agentic: an LLM parses intent, calls retrieval tools over structured
-          data, and streams a cited answer token by token — reach for it when
-          you want one film reasoned out and named from a description you can't
-          quite place.
+          <code className="font-mono text-primary">/api/search</code> ranks
+          films by comparing your description with plots, overviews and scenes.
+          It returns the closest matches with excerpts. For a question about a
+          specific film,{" "}
+          <code className="font-mono text-primary">/api/explain</code> lets a
+          language model look up details in the catalog and stream an answer
+          with links to the films it cites.
         </p>
         <ServingDiagram />
       </section>
@@ -239,6 +236,42 @@ export function AboutPage() {
           </a>
           .
         </p>
+      </section>
+
+      <section
+        id="terms"
+        aria-labelledby="terms-heading"
+        className="mt-10 scroll-mt-24 space-y-3 text-sm text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary"
+      >
+        <h2
+          id="terms-heading"
+          className="text-lg font-semibold text-foreground"
+        >
+          Model terms and software notices
+        </h2>
+        <p>
+          Search and Ask AI use EmbeddingGemma to match descriptions to films.
+          When using this model, you must follow section 3.2 of the{" "}
+          <a href="https://gemma.ai/resources/terms/">Gemma Terms of Use</a>,
+          including the{" "}
+          <a href="https://gemma.ai/resources/prohibited-use/">
+            Prohibited Use Policy
+          </a>{" "}
+          and applicable laws.
+        </p>
+        <p>
+          <a href="https://github.com/SzczepanGrela/movie-rag/tree/main/backend/notices/gemma">
+            Model notices and copies of the terms
+          </a>
+        </p>
+        {import.meta.env.PROD && (
+          <p>
+            View the licenses for{" "}
+            <a href="/notices/dependencies.txt">JavaScript libraries</a>,{" "}
+            <a href="/notices/styles.txt">styles and fonts</a> and{" "}
+            <a href="/notices/shadcn.txt">shadcn/ui components</a>.
+          </p>
+        )}
       </section>
 
       <section className="mt-16 rounded-2xl border border-border bg-card/40 px-6 py-10 text-center">

@@ -4,13 +4,38 @@
 !README.md
 !docs/roadmap.md
 !frontend/public/robots.txt
-
+!frontend/public/notices/shadcn.txt
+!backend/notices/gemma/terms.txt
+!backend/notices/gemma/prohibited-use.txt
 
 # Secrets
 .env
-.env.local
-.env.*.local
-!.env.template
+.env.*
+.envrc
+!/infra/.env.template
+*.key
+*.pem
+*.p12
+*.pfx
+application_default_credentials.json
+service-account*.json
+
+# Local PostgreSQL exports, logs and test output
+*.dump
+*.dump.gz
+*.sql.xz
+*.sql.gz
+*.sql.zst
+*.pgpass
+*.log
+.coverage
+.coverage.*
+htmlcov/
+*.tsbuildinfo
+.DS_Store
+.idea/
+.vscode/
+!frontend/.vscode/
 
 # Python
 __pycache__/

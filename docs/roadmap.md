@@ -447,3 +447,16 @@ If MAD proves insufficient — an OpenSubtitles VIP → Gemini → structured sc
 - **M1–M7:** The public demo serves semantic search by plot and remembered scene, movie details with posters, and streaming Ask AI with linked movie citations. `/health` confirms that the database and model are ready and that Ask AI is enabled. Production delivery now uses Coolify and immutable images from GHCR.
 - **M8:** Finish the first-run search experience, catalogue navigation, responsive layouts, error states, source attribution and operational acceptance. The initial portfolio update covers illustrated search examples, navigation back to results and links to cast profiles. The browser checks use production catalogue examples and controlled API failures.
 - **Still to verify:** Live Ask AI cancellation and degraded-provider behavior, mobile performance, end-to-end availability in the shared monitor, and documentation and source attribution. The original MAD and subtitle proposals remain after v1.
+
+## Repository update · 2026-12-30
+
+The December 22 list above is a historical checkpoint. See the
+[portfolio roadmap](https://roadmap.grela.dev/projects/movie-rag/) for acceptance
+evidence and remaining work. The [evaluation guide](../backend/eval/README.md)
+covers ranking, isolated load and failure tests.
+
+The [current workflow](../.github/workflows/ci-cd.yml) tests the two images,
+checks notices, publishes by digest and promotes them through a protected
+environment using [Coolify](../infra/coolify_release.py). The original SSH
+deployment scripts have been retired. For setup and licensing scope, use
+the [project README](../README.md).
