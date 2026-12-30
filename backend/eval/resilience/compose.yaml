@@ -1,0 +1,53 @@
+# A private, disposable stack. No ports, inherited secrets or external networks.
+networks:
+  default:
+    internal: true
+
+x-api-image: &api-image ghcr.io/szczepangrela/movie-rag@sha256:4f8d719120409179e2e765091be882ae6aa6b07e066bea0758626fccc8cb2480
+
+services:
+  db:
+    image: pgvector/pgvector@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+    environment:
+      POSTGRES_DB: rehearsal
+      POSTGRES_PASSWORD: local-only
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "rehearsal", "-h", "127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    mem_limit: 768m
+    cpus: 1
+
+  api:
+    image: *api-image
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:local-only@db/rehearsal
+      APP_ENV: production
+      ASK_AI_PROTECTED_ENABLED: "true"
+      GROQ_API_KEY: local-only
+      GROQ_BASE_URL: http://probe:8081/v1
+      TURNSTILE_SECRET: local-only
+      TURNSTILE_VERIFY_URL: http://probe:8081/verify
+      TURNSTILE_HOSTNAME: rehearsal.test
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    mem_limit: 4g
+    cpus: 2
+
+  web:
+    image: ghcr.io/szczepangrela/movie-rag-frontend@sha256:c5fc2e7ff5eece92f7760e4d5104f3733584d5355a31e16a0ef1ea49e84d3287
+    depends_on:
+      api:
+        condition: service_healthy
+
+  probe:
+    image: *api-image
+    volumes:
+      - ./probe.py:/probe.py:ro
+    command: ["python", "-u", "/probe.py"]
+    healthcheck:
+      disable: true

@@ -114,6 +114,10 @@ the previous image pair and retain the additive table.
 
 ## Running locally
 
+The [isolated load and failure checks](backend/eval/README.md#isolated-load-and-failure-checks)
+exercise the released images with a temporary catalogue and local provider
+fixtures. Run them with Docker Compose and Python 3 without setting up the ETL.
+
 Prerequisites: Docker + Docker Compose, [`uv`](https://docs.astral.sh/uv/) (Python), and [Bun](https://bun.sh/) (frontend).
 
 ```bash
