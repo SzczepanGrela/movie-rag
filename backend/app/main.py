@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import settings
 from app.db import engine
 from app.explain import router as explain_router
+from app.explain.health import AnswerHealth
 from app.explain.provider import build_provider
 from app.explain.ratelimit import RateLimiter
 from app.routers import movies as movies_router
@@ -29,6 +30,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(lifespan=lifespan)
+app.state.answer_health = AnswerHealth()
 app.include_router(search_router.router)
 app.include_router(movies_router.router)
 app.include_router(explain_router.router)
@@ -40,6 +42,7 @@ class HealthResponse(BaseModel):
     model: str
     revision: str
     ask_ai_enabled: bool
+    ask_ai_degraded: bool
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -60,5 +63,6 @@ async def health(response: Response) -> HealthResponse:
         db="ok" if db_ready else "down",
         model="ready" if model_ready else "unavailable",
         revision=settings.release_revision,
+        ask_ai_degraded=app.state.answer_health.degraded,
         ask_ai_enabled=ready and getattr(app.state, "provider", None) is not None,
     )

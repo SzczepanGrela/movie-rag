@@ -26,7 +26,13 @@ matches. Ask AI has a separate request budget and depends on provider availabili
 
 The two search modes share a catalog. `GET /api/movies/{movie_id}` returns film
 details. `GET /health` reports database and model readiness, the release revision
-and Ask AI availability.
+and Ask AI availability. A passive `ask_ai_degraded` flag tracks three failed
+answers in ten minutes without a successful answer between them. It counts
+final provider errors, upstream throttling (including cooldown) and answer
+timeouts once per request. A successful answer clears it. Otherwise it expires
+ten minutes after the last failure. It also resets on process restart.
+This signal never calls Groq, stores no query text and leaves Search readiness
+unchanged. An idle service cannot establish provider availability.
 
 ```
 POST /api/search

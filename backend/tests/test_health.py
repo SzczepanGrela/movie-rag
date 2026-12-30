@@ -19,6 +19,7 @@ async def test_health_returns_ok_when_db_reachable(monkeypatch: MonkeyPatch) -> 
         "model": "ready",
         "revision": "development",
         "ask_ai_enabled": False,
+        "ask_ai_degraded": False,
     }
 
 

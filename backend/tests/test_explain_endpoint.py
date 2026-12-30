@@ -12,6 +12,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.db import AsyncSessionLocal, get_session
+from app.explain.health import AnswerHealth
 from app.explain.provider import ContentDelta, TurnEvent
 from app.explain.ratelimit import RateLimiter
 from app.explain.router import get_provider, get_rate_limiter, get_turnstile_verifier
@@ -180,6 +181,10 @@ async def test_disconnect_closes_provider_and_releases_admission(
 ) -> None:
     token = uuid4().hex
     token_hash = sha256(token.encode()).digest()
+    health = AnswerHealth()
+    health.failure()
+    health.failure()
+    monkeypatch.setattr(app.state, "answer_health", health)
     disconnected = asyncio.Event()
     provider_closed = asyncio.Event()
     payload = json.dumps({"query": "test disconnect", "turnstile_token": token}).encode()
@@ -225,6 +230,9 @@ async def test_disconnect_closes_provider_and_releases_admission(
     try:
         await asyncio.wait_for(app(scope, receive, send), timeout=5)
         assert status == 200 and provider_closed.is_set()
+        assert not health.degraded
+        health.failure()
+        assert health.degraded  # disconnect neither counts nor clears earlier failures
         async with AsyncSessionLocal() as session:
             assert (
                 await session.scalar(

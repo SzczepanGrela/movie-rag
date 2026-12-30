@@ -14,6 +14,7 @@ from app.config import settings
 from app.db import AsyncSessionLocal, get_session
 from app.explain import service
 from app.explain.budget import REQUEST_TIMEOUT_SECONDS, admit, complete
+from app.explain.health import AnswerHealth
 from app.explain.ip import client_ip
 from app.explain.provider import LLMProvider
 from app.explain.ratelimit import RateLimiter, seconds_until_reset
@@ -81,16 +82,23 @@ async def finish_admission(token: str) -> None:
 
 
 async def stream_answer(
-    session: AsyncSession, embedder: Embedder, provider: LLMProvider, query: str
+    session: AsyncSession,
+    embedder: Embedder,
+    provider: LLMProvider,
+    query: str,
+    health: AnswerHealth,
 ) -> AsyncIterator[str]:
     try:
         async with (
             asyncio.timeout(REQUEST_TIMEOUT_SECONDS),
-            aclosing(service.explain_stream(session, embedder, provider, query)) as stream,
+            aclosing(
+                service.explain_stream(session, embedder, provider, query, health=health)
+            ) as stream,
         ):
             async for event in stream:
                 yield event
     except TimeoutError:
+        health.failure()
         yield sse_event("error", {"code": "provider_timeout", "message": "The answer timed out."})
 
 
@@ -144,7 +152,7 @@ async def explain_endpoint(
         background = BackgroundTask(finish_admission, body.turnstile_token)
 
     return StreamingResponse(
-        stream_answer(session, embedder, provider, body.query),
+        stream_answer(session, embedder, provider, body.query, request.app.state.answer_health),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         background=background,

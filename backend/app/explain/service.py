@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.explain import tools as tools_module
+from app.explain.health import AnswerHealth
 from app.explain.provider import (
     ContentDelta,
     LLMProvider,
@@ -107,6 +108,7 @@ async def explain_stream(
     provider: LLMProvider,
     query: str,
     *,
+    health: AnswerHealth | None = None,
     dispatch: DispatchFn = tools_module.dispatch,
     max_iterations: int | None = None,
     max_retries: int | None = None,
@@ -135,6 +137,8 @@ async def explain_stream(
                 for movie in cited.values():
                     yield sse_event("cited_movie", movie)
                 took_ms = int((perf_counter() - t0) * 1000)
+                if health is not None:
+                    health.success()
                 yield sse_event("done", {"took_ms": took_ms, "iterations": iteration})
                 return
 
@@ -147,9 +151,13 @@ async def explain_stream(
         yield sse_event("error", {"code": "max_iterations"})
         return
     except ProviderRateLimited:
+        if health is not None:
+            health.failure()
         yield sse_event(
             "error",
             {"code": "rate_limited", "message": "LLM rate limit reached, try again shortly."},
         )
     except ProviderError:
+        if health is not None:
+            health.failure()
         yield sse_event("error", {"code": "provider_error", "message": "LLM provider error."})
