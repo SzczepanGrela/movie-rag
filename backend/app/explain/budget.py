@@ -55,9 +55,13 @@ async def admit(
     return "allowed"
 
 
-async def complete(session: AsyncSession, token: str) -> None:
+async def complete(session: AsyncSession, token: str) -> bool:
     async with session.begin():
-        await session.execute(
-            text("UPDATE ask_ai_admissions SET active_until = NULL WHERE token_hash = :token"),
+        released = await session.scalar(
+            text(
+                "UPDATE ask_ai_admissions SET active_until = NULL "
+                "WHERE token_hash = :token AND active_until IS NOT NULL RETURNING true"
+            ),
             {"token": sha256(token.encode()).digest()},
         )
+    return released is True

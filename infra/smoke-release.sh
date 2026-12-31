@@ -56,6 +56,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -104,6 +105,42 @@ except HTTPError as error:
 else:
     raise AssertionError("Ask AI became available during the search-only release")
 print("Packaged assets, privacy route, HTTP 404, revision, film detail, semantic query and disabled Ask AI verified")
+
+# Private Docker network only. Empty payloads stop at validation, before
+# embedding, Turnstile or provider calls. Emulate the trusted edge here.
+def attempt(path, address, forwarded="192.0.2.1"):
+    headers = {"Content-Type": "application/json", "X-Forwarded-For": forwarded}
+    if address:
+        headers["CF-Connecting-IP"] = address
+    try:
+        with urlopen(Request(base + path, data=b"{}", headers=headers), timeout=5):
+            raise AssertionError("Empty body unexpectedly accepted")
+    except HTTPError as error:
+        if error.code == 429:
+            assert error.headers["Cache-Control"] == "no-store"
+            assert json.load(error) == {"detail": "rate_limited"}
+            return int(error.headers["Retry-After"])
+        assert error.code == 422, error.code
+        return 0
+
+for path, other, delay in [
+    ("/api/search", "/api/explain", 1),
+    ("/api/explain", "/api/search", 5),
+]:
+    client = "192.0.2.35" if delay == 1 else "2001:db8::35"
+    assert attempt(path, client) == 0
+    for i in range(1, 10):
+        wait = attempt(path, client, f"192.0.2.{i}")
+        if wait:
+            break
+    assert wait == delay, (path, wait)
+    assert attempt(other, client) == 0
+    assert attempt(path, "192.0.2.36") == 0
+    assert json.loads(get("/health"))["status"] == "ok"
+    time.sleep(wait + 0.1)
+    assert attempt(path, client) == 0
+    print(path, "429, Retry-After, client and route isolation, recovery passed")
+assert any(attempt("/api/explain", None) == 5 for _ in range(6))
 PY
 
 docker logs "$prefix-web" | python3 -c '

@@ -26,8 +26,7 @@ function PrivacyPage() {
             your questions.
           </p>
           <p className="mt-2">
-            MovieRAG keeps per-IP counters in server memory to limit requests.
-            It stores a fingerprint of a used verification token and the
+            MovieRAG stores a fingerprint of a used verification token and the
             admission time window to enforce usage limits. Old admission rows
             are cleared when new requests are admitted.
           </p>
@@ -35,6 +34,17 @@ function PrivacyPage() {
         <section>
           <h2>Traffic and diagnostics</h2>
           <p>
+            Search and Ask AI use separate per-IP limits in server memory. Ask
+            AI also limits verified requests over a rolling hour. Inactive
+            hourly counters are removed on the next verified request after
+            expiry.
+          </p>
+          <p className="mt-2">
+            When an AI stream ends, MovieRAG logs a random stream ID, the
+            connection outcome, duration and whether the server freed the slot.
+            These records exclude your question, answer and verification token.
+          </p>
+          <p className="mt-2">
             Cloudflare handles site traffic and delivers the catalogue images.
             Its traffic analytics can include source IP addresses. MovieRAG’s
             routine access logs record a request ID, path, method, status and

@@ -35,6 +35,17 @@ def test_per_ip_is_isolated_between_ips() -> None:
     assert rl.check("2.2.2.2", now=1002.0).allowed
 
 
+def test_inactive_clients_expire_and_daily_cap_does_not_allocate_buckets() -> None:
+    rl = RateLimiter(per_ip_limit=2, window_seconds=60, global_daily_cap=3)
+    assert rl.check("active", now=1000).allowed
+    assert rl.check("idle", now=1001).allowed
+    assert rl.check("active", now=1030).allowed
+    assert not rl.check("new", now=1061).allowed
+    assert list(rl._hits) == ["active"]
+    assert not rl.check("another", now=1090).allowed
+    assert not rl._hits
+
+
 def test_global_cap_blocks_after_threshold() -> None:
     rl = RateLimiter(per_ip_limit=100, window_seconds=60, global_daily_cap=3)
     for i in range(3):
