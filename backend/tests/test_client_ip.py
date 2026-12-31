@@ -22,9 +22,18 @@ def test_takes_nth_from_right_when_no_cf() -> None:
     assert client_ip(req, trusted_hops=2) == "203.0.113.7"
 
 
-def test_falls_back_to_leftmost_when_too_few_entries() -> None:
+def test_short_chain_uses_peer() -> None:
     req = _request({"x-forwarded-for": "203.0.113.7"})
-    assert client_ip(req, trusted_hops=2) == "203.0.113.7"
+    assert client_ip(req, trusted_hops=2) == "10.0.0.9"
+
+
+def test_production_ignores_forwarded_chain_without_valid_edge_address() -> None:
+    headers = {"x-forwarded-for": "192.0.2.1, 192.0.2.2"}
+    for cf in (None, "invalid", "192.0.2.1, 192.0.2.2", "fe80::1%test"):
+        req = _request(headers if cf is None else {**headers, "cf-connecting-ip": cf})
+        assert client_ip(req, trusted_hops=2, production=True) == "10.0.0.9"
+    req = _request({**headers, "cf-connecting-ip": "2001:0db8::1"})
+    assert client_ip(req, trusted_hops=2, production=True) == "2001:db8::1"
 
 
 def test_falls_back_to_peer_when_no_headers() -> None:

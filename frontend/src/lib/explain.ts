@@ -65,7 +65,12 @@ export async function explainStream(
     return;
   }
   if (res.status === 429) {
-    handlers.onError("rate_limited", "Too many requests — try again shortly.");
+    const seconds = Number(res.headers.get("Retry-After"));
+    const retry =
+      Number.isInteger(seconds) && seconds > 0 && seconds <= 3600
+        ? `Try again in ${seconds >= 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`}.`
+        : "Try again shortly.";
+    handlers.onError("rate_limited", `Too many requests. ${retry}`);
     return;
   }
   if (res.status === 503) {

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, MutableMapping
 from hashlib import sha256
@@ -9,6 +10,7 @@ from uuid import uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
+from starlette.requests import ClientDisconnect
 
 from app.config import settings
 from app.db import AsyncSessionLocal, get_session
@@ -114,7 +116,7 @@ async def test_explain_403_when_turnstile_fails() -> None:
 async def test_explain_429_when_per_ip_limit_exceeded() -> None:
     script: list[list[TurnEvent]] = [[ContentDelta("hi")]]
     rl = RateLimiter(per_ip_limit=1, window_seconds=3600, global_daily_cap=100)
-    rl.check("testclient", now=time.time())
+    rl.check("192.0.2.1", now=time.time())
     app.dependency_overrides[get_embedder] = FakeEmbedder
     app.dependency_overrides[get_session] = _fake_session
     app.dependency_overrides[get_provider] = lambda: _ScriptedProvider(script)
@@ -126,11 +128,15 @@ async def test_explain_429_when_per_ip_limit_exceeded() -> None:
             resp = await client.post(
                 "/api/explain",
                 json={"query": "x"},
-                headers={"x-forwarded-for": "testclient"},
+                headers={"cf-connecting-ip": "192.0.2.1", "x-forwarded-for": "192.0.2.2"},
             )
             assert resp.status_code == 429
             assert resp.json()["detail"] == "rate_limited"
             assert resp.headers.get("retry-after") is not None
+            other = await client.post(
+                "/api/explain", json={"query": "x"}, headers={"cf-connecting-ip": "192.0.2.2"}
+            )
+            assert other.status_code == 200 and "event: done" in other.text
     finally:
         app.dependency_overrides.clear()
 
@@ -176,9 +182,13 @@ async def test_explain_200_happy_path_with_protection() -> None:
         app.dependency_overrides.clear()
 
 
+@pytest.mark.parametrize("spec", ["2.3", "2.4"])
 async def test_disconnect_closes_provider_and_releases_admission(
     monkeypatch: pytest.MonkeyPatch,
+    spec: str,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
     token = uuid4().hex
     token_hash = sha256(token.encode()).digest()
     health = AnswerHealth()
@@ -190,6 +200,7 @@ async def test_disconnect_closes_provider_and_releases_admission(
     payload = json.dumps({"query": "test disconnect", "turnstile_token": token}).encode()
     sent_request = False
     status = 0
+    stream_id = ""
 
     class Provider:
         async def run_turn(self, messages: Any, tools: Any) -> AsyncGenerator[TurnEvent, None]:
@@ -208,28 +219,38 @@ async def test_disconnect_closes_provider_and_releases_admission(
         return {"type": "http.disconnect"}
 
     async def send(message: MutableMapping[str, Any]) -> None:
-        nonlocal status
+        nonlocal status, stream_id
         if message["type"] == "http.response.start":
             status = message["status"]
+            stream_id = dict(message["headers"])[b"x-stream-id"].decode()
         elif b"first chunk" in message["body"]:
+            if spec == "2.4":
+                raise OSError("send failed")
             disconnected.set()
 
     scope = {
         "type": "http",
-        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "asgi": {"version": "3.0", "spec_version": spec},
         "method": "POST",
         "scheme": "http",
         "path": "/api/explain",
         "query_string": b"",
-        "headers": [(b"content-type", b"application/json")],
+        "headers": [(b"content-type", b"application/json"), (b"x-stream-id", b"caller-id")],
     }
     monkeypatch.setattr(settings, "app_env", "production")
     app.dependency_overrides[get_embedder] = FakeEmbedder
     app.dependency_overrides[get_provider] = Provider
     app.dependency_overrides[get_turnstile_verifier] = _ok_verifier
     try:
-        await asyncio.wait_for(app(scope, receive, send), timeout=5)
+        if spec == "2.4":
+            with pytest.raises(ClientDisconnect):
+                await asyncio.wait_for(app(scope, receive, send), timeout=5)
+        else:
+            await asyncio.wait_for(app(scope, receive, send), timeout=5)
         assert status == 200 and provider_closed.is_set()
+        assert len(stream_id) == 32 and stream_id.isalnum()
+        assert f"id={stream_id} transport=disconnected slot_released=True" in caplog.text
+        assert all(v not in caplog.text for v in [token, "test disconnect", "first chunk"])
         assert not health.degraded
         health.failure()
         assert health.degraded  # disconnect neither counts nor clears earlier failures

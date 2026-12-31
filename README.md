@@ -34,6 +34,23 @@ ten minutes after the last failure. It also resets on process restart.
 This signal never calls Groq, stores no query text and leaves Search readiness
 unchanged. An idle service cannot establish provider availability.
 
+The frontend proxy checks POST requests before search inference or Turnstile.
+Each client has separate buckets. Search refills at two requests per second
+and admits six on an idle bucket. Ask AI refills once per five seconds and
+admits four on an idle bucket. HTTP 429 includes `Retry-After` in seconds.
+The deployment requires a private origin behind the Cloudflare tunnel.
+Only that edge should supply `CF-Connecting-IP`. If it is absent, the proxy
+uses the immediate peer and clients can share a bucket. Do not expose the
+containers directly. Proxy and hourly counters reset with their containers.
+The shared daily admission cap and two concurrent Ask AI slots live in PostgreSQL.
+
+Each admitted answer returns a random `X-Stream-ID`. To verify cancellation,
+stop a streaming answer and match the response ID to the API's `ask_stream`
+record. Look for `transport=disconnected` and `slot_released=True`. This checks
+that the API observed a disconnect and released capacity. It cannot confirm
+when the provider stopped computation or billing. A finished transport can
+also carry a terminal error. The log excludes prompts, tokens and answers.
+
 ```
 POST /api/search
   query → EmbeddingGemma (CPU) → pgvector cosine search over 118,730 vectors

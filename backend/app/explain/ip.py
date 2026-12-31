@@ -1,21 +1,25 @@
+from ipaddress import ip_address
+
 from starlette.requests import Request
 
 
-def client_ip(request: Request, *, trusted_hops: int) -> str:
-    # Naive leftmost X-Forwarded-For is spoofable: a client can inject the header
-    # and dodge per-IP limits. The trustworthy address is the one appended by the
-    # outermost trusted proxy. If Cloudflare proxies the domain, CF-Connecting-IP
-    # is authoritative; otherwise take the entry trusted_hops-from-right in XFF.
-    cf = request.headers.get("cf-connecting-ip")
-    if cf:
-        return cf.strip()
-
+def client_ip(request: Request, *, trusted_hops: int, production: bool = False) -> str:
+    # Production is reachable only through the tunnel. If the edge address is
+    # missing, share a peer bucket rather than trusting a visitor's XFF chain.
+    peer = request.client.host if request.client else "unknown"
+    addresses = request.headers.getlist("cf-connecting-ip")
+    if addresses:
+        if len(addresses) != 1 or "%" in addresses[0]:
+            return peer
+        try:
+            return str(ip_address(addresses[0].strip()))
+        except ValueError:
+            return peer
+    if production:
+        return peer
     xff = request.headers.get("x-forwarded-for")
-    if xff:
+    if xff and trusted_hops > 0:
         parts = [p.strip() for p in xff.split(",") if p.strip()]
         if len(parts) >= trusted_hops:
             return parts[-trusted_hops]
-        if parts:
-            return parts[0]
-
-    return request.client.host if request.client else "unknown"
+    return peer

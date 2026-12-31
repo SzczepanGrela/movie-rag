@@ -37,7 +37,8 @@ async def test_admissions_release_capacity_without_restoring_budget() -> None:
         try:
             assert await admit(first, tokens[0], now, limit=2, max_concurrent=1) == "allowed"
             assert await admit(second, tokens[1], now, limit=2, max_concurrent=1) == "busy"
-            await complete(first, tokens[0])
+            assert await complete(first, tokens[0])
+            assert not await complete(first, tokens[0])
             assert await admit(second, tokens[1], now, limit=2, max_concurrent=1) == "allowed"
             await complete(second, tokens[1])
             assert await admit(first, tokens[0], now, limit=2, max_concurrent=1) == "duplicate"
